@@ -72,19 +72,23 @@ export function nodeQuestsFor(node, user) {
 
 /** Felder einer sichtbaren Figur, die ein Spieler bekommt. */
 const NODE_OPEN = ["id", "actorId", "name", "role", "lore", "img", "imgView", "imageSource", "playerNotes", "conditions",
-    "isCenter", "isPlaceholder", "placeholderType", "x", "y", "ring", "ringColor", "playerLorePageId"];
+    "isCenter", "isPlaceholder", "placeholderType", "x", "y", "ring", "ringColor", "playerLorePageId", "shape"];
 /** Felder einer verdeckten Figur: nur die Fassade, kein Akteur, kein Bild, keine Beschreibung. */
-const NODE_HIDDEN = ["id", "playerNotes", "conditions", "isPlaceholder", "placeholderType", "x", "y"];
+const NODE_HIDDEN = ["id", "playerNotes", "conditions", "isPlaceholder", "placeholderType", "x", "y", "shape"];
 
 /**
  * Eine Figur, wie der Nutzer sie sieht, oder `null`. Die Spielleitung bekommt alles.
  * `ctx.factionIds` und `ctx.zoneIds` sind die Fraktionen und Orte, die der Nutzer sieht.
+ * `ctx.imageOf(node)` ist das Bild, das FANG für die Figur zeichnet (Token oder Porträt des
+ * Akteurs, sonst das gespeicherte); eine verdeckte Figur hat keins (`imageSrc: null`).
  */
 export function projectNode(node, user, ctx = {}) {
     if (!canSeeNode(node, user)) return null;
-    if (user?.isGM) return clone(node);
+    const imageOf = (n) => (ctx.imageOf ? (ctx.imageOf(n) ?? null) : null);
+    if (user?.isGM) return { ...clone(node), imageSrc: imageOf(node) };
     const hidden = isNodeHidden(node, user);
     const out = pick(node, hidden ? NODE_HIDDEN : NODE_OPEN);
+    out.imageSrc = hidden ? null : imageOf(node);
     out.name = nodeName(node, user, ctx.unknown);
     out.hidden = hidden;
     // Eine verdeckte Figur zeigt keine Rolle (siehe Beschriftung im Graphen); ihre Fraktion
@@ -106,7 +110,8 @@ export function canSeeLink(link, nodesById, user) {
     return canSeeNode(nodesById.get(endId(link.source)), user) && canSeeNode(nodesById.get(endId(link.target)), user);
 }
 
-const LINK_OPEN = ["id", "label", "info", "directional", "relationshipType", "type", "pairKey", "questStatus"];
+// itemRel: FANG Premium markiert so, wem ein Gegenstand gehört ("owns").
+const LINK_OPEN = ["id", "label", "info", "directional", "relationshipType", "type", "pairKey", "questStatus", "itemRel"];
 
 export function projectLink(link, nodesById, user) {
     if (!canSeeLink(link, nodesById, user)) return null;
@@ -237,7 +242,13 @@ export function projectEntry(entry, user, ctx = {}) {
     const nodesById = ctx.nodesById ?? new Map();
     if (!canSeeEntry(entry, user, nodesById)) return null;
     if (ctx.entryVisible && ctx.entryVisible(entry) === false) return null;
-    if (user?.isGM) return clone(entry);
+    // Der Text der Rückblick-Seite, wo der Nutzer die Seite lesen darf.
+    const recapHtml = (id) => (id && ctx.pageContent ? str(ctx.pageContent(id)) : undefined);
+    if (user?.isGM) {
+        const all = clone(entry);
+        if (entry.recapPageId && ctx.pageContent) all.recapHtml = recapHtml(entry.recapPageId);
+        return all;
+    }
     const out = pick(entry, ENTRY_OPEN);
     out.text = str(entry.playerText);
     out.mine = !!entry.authorUserId && entry.authorUserId === user?.id;
@@ -245,6 +256,7 @@ export function projectEntry(entry, user, ctx = {}) {
     out.canEdit = out.mine && entry.editableByPlayers !== false;
     out.recapPageId = entry.recapPageId && ctx.canReadPage?.(entry.recapPageId) ? entry.recapPageId : null;
     out.hasRecap = !!entry.recapPageId;
+    if (out.recapPageId && ctx.pageContent) out.recapHtml = recapHtml(out.recapPageId);
     out.refs = [];
     for (const ref of asList(entry.refs)) {
         if (ref?.type === "node") {
@@ -264,14 +276,17 @@ export function projectEntry(entry, user, ctx = {}) {
 
 // --- Rechte ----------------------------------------------------------------------------------
 
-/** Was ein Nutzer in FANG ändern darf, nach den Welteinstellungen. */
+/**
+ * Was ein Nutzer in FANG ändern darf, nach den Welteinstellungen. Die Tischanzeige
+ * (`user.isMonitor`) schreibt keine Chronik, wie in FANGs eigenem Fenster.
+ */
 export function rightsFor(settings, user) {
     if (user?.isGM) return { graph: true, places: true, chronicle: true, notes: true };
     const allowGraph = settings?.allowPlayerEditing === true;
     return {
         graph: allowGraph,
         places: allowGraph && settings?.playerPlaces === true,
-        chronicle: settings?.playerChronicle !== false,
+        chronicle: settings?.playerChronicle !== false && !user?.isMonitor,
         notes: true
     };
 }
@@ -534,12 +549,12 @@ export function viewFor(data, user, options = {}) {
     const visibleZoneIds = new Set(zonesAll.filter(z => canSeeZone(z, user, known)).map(z => z.id));
     const zones = zonesAll.filter(z => visibleZoneIds.has(z.id)).map(z => projectZone(z, user, visibleZoneIds));
 
-    const ctx = { unknown: options.unknown ?? "Unknown", factionIds, zoneIds: visibleZoneIds };
+    const ctx = { unknown: options.unknown ?? "Unknown", factionIds, zoneIds: visibleZoneIds, imageOf: data?.imageOf };
     const viewNodes = nodes.map(n => projectNode(n, user, ctx)).filter(Boolean);
     const links = asList(graph.links).map(l => projectLink(l, nodesById, user)).filter(Boolean);
     const relationshipTypes = projectRelationshipTypes(graph.relationshipTypes ?? data?.relationshipTypes, links, user);
 
-    const entryCtx = { nodesById, factionsById, unknown: ctx.unknown, canReadPage: data?.canReadPage, entryVisible: data?.entryVisible };
+    const entryCtx = { nodesById, factionsById, unknown: ctx.unknown, canReadPage: data?.canReadPage, entryVisible: data?.entryVisible, pageContent: data?.pageContent };
     const history = asList(data?.history).map(e => projectEntry(e, user, entryCtx)).filter(Boolean);
 
     const notes = {};
@@ -556,8 +571,11 @@ export function viewFor(data, user, options = {}) {
         links,
         relationshipTypes,
         factions,
-        // Schalter des ganzen Graphen: Linien zu den Fraktionsnaben und die Legende.
-        display: { showFactionLines: graph.showFactionLines !== false, showFactionLegend: graph.showFactionLegend !== false },
+        // Wie der Graph aussieht: die Welteinstellungen dazu (`data.display`: Tokengröße, Ring,
+        // Farbe der Mitte) und die Schalter des Graphen für Fraktionslinien und Legende.
+        display: { ...clone(data?.display ?? {}), showFactionLines: graph.showFactionLines !== false, showFactionLegend: graph.showFactionLegend !== false },
+        // Der Spieltag, auf den ein neuer Eintrag ohne eigenes Datum fällt.
+        today: data?.today ? clone(data.today) : null,
         zones,
         history,
         notes

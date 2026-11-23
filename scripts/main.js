@@ -104,6 +104,12 @@ Hooks.once("init", () => {
   };
 
   const clone = (v) => (v === undefined || v === null) ? v : foundry.utils.deepClone(v);
+  // The table display account (setting monitorDisplayName): a screen, not a player; it writes
+  // no chronicle entries, in FANG's window and for add-ons alike.
+  const isMonitorUser = (u) => {
+    const monitor = String(game.settings.get("fang", "monitorDisplayName") || "").trim().toLowerCase();
+    return !!monitor && String(u?.name || "").toLowerCase().includes(monitor);
+  };
   const storedGraph = () => game.journal?.getName("FANG Graph")?.getFlag("fang", "graphData") ?? null;
   const ensureApp = async () => {
     if (!fangApp) fangApp = new FangApplication();
@@ -350,7 +356,8 @@ Hooks.once("init", () => {
         const user = game.users.get(userId);
         if (!user) throw new Error(`FANG | No user ${userId}.`);
         const app = await ensureApp();
-        const viewUser = app._viewUser(user);
+        const viewUser = { ...app._viewUser(user), isMonitor: isMonitorUser(user) };
+        const colour = (key, fallback) => { const c = game.settings.get("fang", key); return c?.css ?? (c ? String(c) : fallback); };
         const pageOf = (id) => game.journal.find(j => j.pages?.get?.(id))?.pages.get(id) ?? null;
         const data = {
           graph: app._baseline !== undefined ? app._buildExportData() : clone(storedGraph() ?? {}),
@@ -363,6 +370,16 @@ Hooks.once("init", () => {
           notes: clone(user.getFlag("fang", "personalNotes") ?? {}),
           knownZoneIds: user.isGM ? [] : [...app._zonesKnownTo(user)],
           canReadPage: (id) => !!pageOf(id)?.testUserPermission?.(user, "OBSERVER"),
+          pageContent: (id) => String(pageOf(id)?.text?.content ?? ""),
+          imageOf: (node) => app._getNodeImageSource(node),
+          today: app.detectCurrentGameDate(),
+          display: {
+            tokenSize: Number(game.settings.get("fang", "tokenSize")) || null,
+            nodeRing: game.settings.get("fang", "nodeRing") !== false,
+            nodeRingColor: colour("nodeRingColor", "#7a7a7a"),
+            nodeRingWidth: Number(game.settings.get("fang", "nodeRingWidth")) || 3,
+            centerNodeColor: colour("centerNodeColor", "#d4af37")
+          },
           // Everything FANG and its add-ons say about an entry for this user, e.g. FANG
           // Premium for the entries of a quest.
           entryVisible: (entry) => app._getHistoryEntryForUser(entry, user) !== null
@@ -397,9 +414,7 @@ Hooks.once("init", () => {
             caller: { id: game.user.id, isGM: game.user.isGM },
             target: async () => {
               const u = user();
-              if (!u) return null;
-              const monitor = String(game.settings.get("fang", "monitorDisplayName") || "").trim().toLowerCase();
-              return { ...(await ensureApp())._viewUser(u), isMonitor: !!monitor && u.name.toLowerCase().includes(monitor) };
+              return u ? { ...(await ensureApp())._viewUser(u), isMonitor: isMonitorUser(u) } : null;
             },
             settings: async () => ({ playerChronicle: game.settings.get("fang", "playerChronicle") }),
             nodesById: async () => new Map(((await ensureApp()).graphData?.nodes ?? []).map(n => [n.id, n])),

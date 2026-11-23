@@ -53,10 +53,11 @@
     "userA": { "nB": { "html": "<p>GEHEIM-22 I think Bram lies.</p>" }, "nGmOnly": { "html": "<p>GEHEIM-27 note on a node A no longer sees</p>" } },
     "userB": { "nB": { "html": "<p>GEHEIM-23 my own secret.</p>" } }
   },
+  "pages": { "pageGEHEIM-19": "<p>GEHEIM-31 what Asha wrote on her page</p>", "pageGEHEIM-30": "<p>the docks, written ahead</p>" },
   "readablePages": { "userA": ["pageGEHEIM-19", "pageGEHEIM-30"], "userB": [] },
   "settings": { "allowPlayerEditing": true, "playerPlaces": false, "playerChronicle": true },
   "allowed": {
-    "A": ["GEHEIM-19", "GEHEIM-21", "GEHEIM-22", "GEHEIM-29", "GEHEIM-30"],
+    "A": ["GEHEIM-19", "GEHEIM-21", "GEHEIM-22", "GEHEIM-29", "GEHEIM-30", "GEHEIM-31"],
     "B": ["GEHEIM-23"]
   }
 }

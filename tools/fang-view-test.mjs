@@ -24,7 +24,11 @@ const dataFor = (user) => ({
     history: fixture.history,
     settings: fixture.settings,
     notes: fixture.notes[user.id] ?? {},
-    canReadPage: (id) => (fixture.readablePages[user.id] ?? []).includes(id)
+    canReadPage: (id) => (fixture.readablePages[user.id] ?? []).includes(id),
+    pageContent: (id) => fixture.pages?.[id] ?? "",
+    imageOf: (node) => node.img || `tokens/${node.actorId || node.id}.webp`,
+    today: { label: "5. Eleasis 1492 DR", sort: "1492-11-05", time: "09:00" },
+    display: { tokenSize: 60, nodeRing: true, nodeRingColor: "#7a7a7a", nodeRingWidth: 3, centerNodeColor: "#d4af37" }
 });
 const marksIn = (value) => [...new Set(JSON.stringify(value).match(/GEHEIM-\d+/g) ?? [])].sort();
 
@@ -312,6 +316,21 @@ section("11. Verdeckte Einträge");
     ok(!r.ok && r.field === "concealed", "verdeckt ist ein Wahrheitswert");
     r = await h.update("e1", { concealed: false });
     ok(r.ok && updated[0].concealed === false && updated[0].title === "Recap by Aria", "der Verfasser deckt auf, sonst bleibt alles");
+}
+
+section("12. Bild, Rückblick-Seite, heute, Darstellung");
+{
+    ok(viewA.nodes.find(n => n.id === "nA")?.imageSrc === "tokens/asha.webp", "sichtbare Figur trägt ihr aufgelöstes Bild");
+    ok(viewA.nodes.find(n => n.id === "nHidden")?.imageSrc === null, "verdeckte Figur hat kein Bild");
+    const recap = viewA.history.find(e => e.id === "hRecapA");
+    ok(recap?.recapHtml === "<p>GEHEIM-31 what Asha wrote on her page</p>", "Text der Rückblick-Seite, wo der Nutzer sie lesen darf");
+    const recapB = viewB.history.find(e => e.id === "hRecapA");
+    ok(recapB && !("recapHtml" in recapB) && recapB.hasRecap === true, "sonst nur, dass es eine Seite gibt");
+    ok(viewA.today?.label === "5. Eleasis 1492 DR" && viewA.today.sort === "1492-11-05", "der heutige Spieltag");
+    ok(viewA.display.tokenSize === 60 && viewA.display.centerNodeColor === "#d4af37" && viewA.display.showFactionLines === false, "Darstellung: Einstellungen und Schalter");
+    ok(v.rightsFor(fixture.settings, { ...A, isMonitor: true }).chronicle === false && viewA.rights.chronicle === true, "die Tischanzeige darf keine Chronik schreiben");
+    ok(v.projectNode({ id: "i", shape: "square" }, A)?.shape === "square", "Form eines Gegenstands");
+    ok(v.projectLink({ id: "l", source: "nA", target: "nB", itemRel: "owns" }, new Map(fixture.graph.nodes.map(n => [n.id, n])), A)?.itemRel === "owns", "Besitz an einer Verbindung");
 }
 
 console.log(`\n${failed ? "=== FEHLER ===" : "=== ALLE TESTS BESTANDEN ==="}  (${passed} ok, ${failed} fail)`);
