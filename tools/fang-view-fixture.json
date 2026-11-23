@@ -14,13 +14,18 @@
       { "id": "nGmOnly", "actorId": "charGmOnly", "name": "GEHEIM-6 the Traitor", "gmOnly": true, "lore": "GEHEIM-6b", "zoneId": "zHouse" }
     ],
     "links": [
-      { "id": "lOpen", "source": "nA", "target": "nB", "label": "travels with", "info": "Since the shipwreck." },
-      { "id": "lGmOnly", "source": "nA", "target": "nFree", "label": "GEHEIM-7 is the secret child of", "gmOnly": true },
+      { "id": "lOpen", "source": "nA", "target": "nB", "label": "travels with", "info": "Since the shipwreck.", "relationshipType": "ally", "directional": true },
+      { "id": "lGmOnly", "source": "nA", "target": "nFree", "label": "GEHEIM-7 is the secret child of", "gmOnly": true, "relationshipType": "betrayal" },
       { "id": "lToGmOnly", "source": "nB", "target": "nGmOnly", "label": "GEHEIM-8 is watched by" },
       { "id": "lToHidden", "source": "nA", "target": "nHidden", "label": "fears" }
     ],
+    "relationshipTypes": [
+      { "id": "ally", "label": "Ally", "color": "#2f9e44", "dash": "" },
+      { "id": "betrayal", "label": "GEHEIM-28 Betrayal", "color": "#000000", "dash": "2,2" }
+    ],
+    "showFactionLines": false,
     "factions": [
-      { "id": "fOpen", "name": "Harbour Watch", "color": "#2563eb" },
+      { "id": "fOpen", "name": "Harbour Watch", "color": "#2563eb", "x": 120, "y": 80 },
       { "id": "fSecret", "name": "GEHEIM-9 Cult of Bones", "color": "#000000", "playerVisible": false }
     ],
     "zones": [

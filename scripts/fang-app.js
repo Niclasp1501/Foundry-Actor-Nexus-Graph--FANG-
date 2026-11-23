@@ -1307,8 +1307,12 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         return true;
     }
 
-    /** Create the page for an entry and remember its id. Returns the page id. */
-    async _createRecapPage(entry, ownerUserId = null) {
+    /**
+     * Create the page for an entry and remember its id. Returns the page id. `content` is the
+     * page's HTML when it is already written (an add-on writing for a player); without it the
+     * page starts with the entry's player text.
+     */
+    async _createRecapPage(entry, ownerUserId = null, content = null) {
         if (!game.user?.isGM || !entry) return null;
         const journal = await this._getChronicleJournal({ createIfMissing: true });
         if (!journal) return null;
@@ -1325,10 +1329,30 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
             name: `${title}${day}`,
             type: "text",
             ownership,
-            text: { content: entry.playerText ? `<p>${this._escapeHtml(entry.playerText)}</p>` : "" }
+            text: { content: typeof content === "string"
+                ? foundry.utils.cleanHTML(content)
+                : (entry.playerText ? `<p>${this._escapeHtml(entry.playerText)}</p>` : "") }
         }, { parent: journal });
         if (!page) return null;
         await this._updateHistoryEntry(entry.id, { recapPageId: page.id });
+        return page.id;
+    }
+
+    /**
+     * A player's recap page, written for them by the GM: made when it is missing, replaced
+     * when it is theirs. A page the player does not own (the GM took it over) stays as it is,
+     * just as the player could not change it in Foundry. Returns the page id or null.
+     */
+    async _writeRecapPage(entryId, html, userId) {
+        if (!game.user?.isGM) return null;
+        const entry = this._getHistoryStore().entries.find(item => item.id === entryId);
+        const user = game.users.get(userId);
+        if (!entry || !user) return null;
+        const journal = await this._getChronicleJournal();
+        const page = entry.recapPageId ? journal?.pages?.get(entry.recapPageId) : null;
+        if (!page) return this._createRecapPage(entry, user.id, String(html ?? ""));
+        if (!page.testUserPermission?.(user, "OWNER")) return null;
+        await page.update({ "text.content": foundry.utils.cleanHTML(String(html ?? "")) });
         return page.id;
     }
 
@@ -2018,7 +2042,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         return true;
     }
 
-    async _createHistoryEntry({ node = null, refs = null, title, playerText, gmText, gameDate, knownSince = null, kind, visibility, origin = "manual", type = "manual", editableByPlayers = true, authorUserId = null, authorName = "", recapPageId = null, payload = null, notifyAuthor = true, onlyFor = null }) {
+    async _createHistoryEntry({ node = null, refs = null, title, playerText, gmText, gameDate, knownSince = null, kind, visibility, origin = "manual", type = "manual", editableByPlayers = true, authorUserId = null, authorName = "", recapPageId = null, payload = null, notifyAuthor = true, onlyFor = null, recapContent = null }) {
         if (!game.user?.isGM) {
             if (!this._canCreateHistoryEntry(false)) return false;
             game.socket.emit("module.fang", {
@@ -2093,7 +2117,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this._getHistoryCategory(kind)?.kind === "flashback") {
             const gespeichert = this._getHistoryStore().entries.find(item => item.id === neueId);
             const verfasser = authorUserId || game.user.id;
-            const pageId = gespeichert ? await this._createRecapPage(gespeichert, verfasser) : null;
+            const pageId = gespeichert ? await this._createRecapPage(gespeichert, verfasser, recapContent) : null;
             // The player who asked for a recap gets its page opened; one the GM wrote on their
             // behalf does not pop up on their screen in the middle of a session.
             if (pageId && verfasser !== game.user.id && notifyAuthor) {
@@ -2153,6 +2177,50 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         });
         store.entries[index] = next;
         return this._saveHistoryStore(store);
+    }
+
+    /**
+     * A chronicle entry a player writes, carried out by the GM: sent from the player's own
+     * FANG over the socket, or handed in by an add-on that acts for the player
+     * (`api.view.asUser(id).history.add`). Both take the same way, so an add-on gets no more
+     * than the player would: the author is `sender` (for the socket, the user the server names),
+     * the entry is released to players without GM text, and an add-on may check or trim it
+     * first (hook `fang.playerHistoryEntry`, e.g. FANG Premium for journeys and quests).
+     * A missing game date means today, worked out after that hook, so an add-on may date it.
+     *
+     * @returns {Promise<{id:string}|{reason:string}>}
+     */
+    async _createPlayerHistoryEntry(sender, payload = {}, { notifyAuthor = true, recapContent = null } = {}) {
+        if (!game.user?.isGM) return { reason: "not-gm" };
+        if (!game.settings.get("fang", "playerChronicle")) return { reason: "not-allowed" };
+        if (!sender || sender.isGM) return { reason: "not-player" };
+        payload.authorUserId = sender.id;
+        payload.authorName = sender.name;
+        if (Hooks.call("fang.playerHistoryEntry", payload, sender) === false) return { reason: "refused" };
+        if (!String(payload.title || payload.playerText || "").trim()) return { reason: "empty" };
+        const id = await this._createHistoryEntry({
+            node: payload.nodeId ? { id: payload.nodeId } : null,
+            refs: Array.isArray(payload.refs) ? payload.refs : null,
+            title: payload.title,
+            playerText: payload.playerText,
+            gmText: "",
+            gameDate: payload.gameDate ?? this.detectCurrentGameDate(),
+            knownSince: payload.knownSince || null,
+            kind: payload.kind,
+            visibility: "players",
+            origin: payload.origin,
+            type: payload.type,
+            editableByPlayers: payload.editableByPlayers,
+            authorUserId: payload.authorUserId,
+            authorName: payload.authorName,
+            // The entry's own free-form bag, e.g. an add-on's location tag.
+            payload: (payload.entryPayload && typeof payload.entryPayload === "object") ? payload.entryPayload : null,
+            // A player may narrow who reads their entry, never widen it.
+            onlyFor: Array.isArray(payload.onlyFor) ? payload.onlyFor.filter(a => typeof a === "string") : null,
+            notifyAuthor,
+            recapContent
+        });
+        return typeof id === "string" ? { id } : { reason: "failed" };
     }
 
     /**

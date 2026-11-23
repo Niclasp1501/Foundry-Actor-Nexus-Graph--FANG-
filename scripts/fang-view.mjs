@@ -119,11 +119,26 @@ export function canSeeFaction(faction, user) {
     return !!user?.isGM || faction.playerVisible !== false;
 }
 
-const FACTION_OPEN = ["id", "name", "color", "description", "icon", "img", "showLinesForPlayers", "showInLegendForPlayers"];
+// x und y: Eine Fraktion ist im Graphen eine eigene Nabe, an der ihre Mitglieder hängen.
+const FACTION_OPEN = ["id", "name", "color", "description", "icon", "img", "showLinesForPlayers", "showInLegendForPlayers", "x", "y"];
 
 export function projectFaction(faction, user) {
     if (!canSeeFaction(faction, user)) return null;
     return user?.isGM ? clone(faction) : pick(faction, FACTION_OPEN);
+}
+
+/**
+ * Die Beziehungsarten, mit denen der Graph Verbindungen zeichnet (Farbe, Strichmuster).
+ * Ein Spieler bekommt nur die Arten, die eine Verbindung in seiner Sicht trägt: Der Name einer
+ * eigenen Art (`Verrat`) kann schon zu viel sagen.
+ */
+const REL_TYPE_OPEN = ["id", "label", "color", "dash"];
+
+export function projectRelationshipTypes(types, links, user) {
+    const list = asList(types).filter(t => t?.id);
+    if (user?.isGM) return clone(list);
+    const used = new Set(asList(links).map(l => l?.relationshipType).filter(Boolean));
+    return list.filter(t => used.has(t.id)).map(t => pick(t, REL_TYPE_OPEN));
 }
 
 // --- Orte ------------------------------------------------------------------------------------
@@ -322,6 +337,156 @@ export function notesAs(deps) {
     };
 }
 
+// --- Chronik im Namen eines Spielers ---------------------------------------------------------
+
+/**
+ * Was ein Spieler als Art eines neuen Eintrags wählen kann: die vier aus FANGs Formular, dazu
+ * `quest` für einen Eintrag zu einer Quest (FANG Premium schreibt ihn so, mit `payload.questId`).
+ * `flashback` ist der Rückblick: Sein Text steht auf einer eigenen Journalseite.
+ */
+export const PLAYER_ENTRY_KINDS = ["encounter", "insight", "flashback", "note", "quest"];
+
+/**
+ * Darf `caller` für `target` in der Chronik schreiben? `null` heißt ja, sonst der Grund:
+ * `not-gm`, `no-user`, `not-player` (für eine Spielleitung gibt es nichts zu vertreten),
+ * `not-allowed` (die Welt lässt Spieler nicht schreiben, oder der Nutzer ist die Tischanzeige,
+ * die in FANG selbst auch nicht schreibt).
+ */
+export function chronicleAccess(caller, target, settings) {
+    if (!caller?.isGM) return "not-gm";
+    if (!target?.id) return "no-user";
+    if (target.isGM) return "not-player";
+    if (settings?.playerChronicle === false || target.isMonitor) return "not-allowed";
+    return null;
+}
+
+const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const optString = (v) => v === undefined || v === null || typeof v === "string";
+
+/** Ein Spieltag, wie er hereinkommen darf: mit Beschriftung, sonst `undefined` für ungültig. */
+function readDate(value) {
+    if (value === undefined || value === null) return null;
+    if (!isPlainObject(value) || typeof value.label !== "string" || !value.label.trim()) return undefined;
+    if (!optString(value.sort) || !optString(value.time)) return undefined;
+    const out = { label: value.label.trim(), sort: str(value.sort), source: "manual" };
+    if (value.time) out.time = str(value.time);
+    if (typeof value.source === "string" && value.source) out.source = value.source;
+    return out;
+}
+
+/**
+ * Ein neuer Eintrag, wie ihn ein Spieler in FANG anlegen könnte, aus dem, was ein Zusatzmodul
+ * für ihn schickt. Ergebnis `{ entry }` oder `{ reason, field? }`.
+ *
+ * `input`: `kind`, `title`, `text` (Klartext für das Protokoll), `recap` (HTML der
+ * Rückblick-Seite, nur bei `flashback`), `nodeIds`, `gameDate` (`{ label, sort?, time? }`,
+ * fehlt er, gilt heute), `knownSince` (`true` für „erst heute erfahren“, oder ein Spieltag),
+ * `onlyFor` (Akteure), `payload` (Daten eines Zusatzmoduls, etwa ein Ort oder eine Quest).
+ *
+ * `ctx`: `nodesById`, `recapAuthor` (`{ name, nodeId }` für den Rückblick des Spielers).
+ */
+export function playerEntryDraft(input, target, ctx = {}) {
+    if (!isPlainObject(input)) return { reason: "invalid" };
+    const bad = (field) => ({ reason: "invalid", field });
+    const kind = input.kind === undefined || input.kind === null ? "insight" : input.kind;
+    if (!PLAYER_ENTRY_KINDS.includes(kind)) return bad("kind");
+    for (const field of ["title", "text", "recap"]) if (!optString(input[field])) return bad(field);
+    if (input.recap && kind !== "flashback") return bad("recap");
+    if (input.nodeIds !== undefined && input.nodeIds !== null
+        && (!Array.isArray(input.nodeIds) || input.nodeIds.some(id => typeof id !== "string" || !id))) return bad("nodeIds");
+    if (input.onlyFor !== undefined && input.onlyFor !== null
+        && (!Array.isArray(input.onlyFor) || input.onlyFor.some(a => typeof a !== "string" || !a))) return bad("onlyFor");
+    if (input.payload !== undefined && input.payload !== null && !isPlainObject(input.payload)) return bad("payload");
+    if (kind === "quest" && typeof input.payload?.questId !== "string") return bad("payload");
+    const gameDate = readDate(input.gameDate);
+    if (gameDate === undefined) return bad("gameDate");
+    let knownSince = null;
+    if (input.knownSince === true) knownSince = true;
+    else if (input.knownSince !== undefined && input.knownSince !== null && input.knownSince !== false) {
+        knownSince = readDate(input.knownSince);
+        if (!knownSince) return bad("knownSince");
+    }
+
+    // Nur Figuren, die der Spieler in seiner Sicht hat, dieselbe Regel wie in viewFor.
+    const nodesById = ctx.nodesById ?? new Map();
+    const nodeIds = [...new Set(asList(input.nodeIds))];
+    for (const id of nodeIds) {
+        const node = nodesById.get(id);
+        if (!node) return { reason: "no-node", field: "nodeIds" };
+        if (!canSeeNode(node, target)) return { reason: "not-visible", field: "nodeIds" };
+    }
+
+    const entry = {
+        kind,
+        title: str(input.title).trim(),
+        playerText: str(input.text).trim(),
+        recap: null,
+        nodeIds,
+        gameDate,
+        knownSince,
+        onlyFor: input.onlyFor ? [...new Set(input.onlyFor)] : null,
+        payload: input.payload ? clone(input.payload) : null
+    };
+    if (kind === "flashback") {
+        // Wie im Formular: Ein Rückblick gehört einer Figur. Er trägt deren Namen als
+        // Überschrift, hängt an ihrem Knoten, und sein Text steht auf der Seite, nicht im Protokoll.
+        const author = ctx.recapAuthor ?? { name: target?.name ?? "", nodeId: null };
+        entry.recapBy = str(author.name);
+        entry.title = "";
+        entry.playerText = "";
+        entry.recap = typeof input.recap === "string" ? input.recap : null;
+        if (author.nodeId && nodesById.has(author.nodeId) && !entry.nodeIds.includes(author.nodeId)) entry.nodeIds.unshift(author.nodeId);
+    } else if (!entry.title && !entry.playerText) {
+        return { reason: "empty" };
+    }
+    return { entry };
+}
+
+/**
+ * Chronik-Einträge im Namen eines Spielers anlegen und ändern (`api.view.asUser(id).history`),
+ * mit genau den Rechten, die der Spieler in FANG selbst hätte. Wie `notesAs` ohne `game`.
+ *
+ * `deps`: `caller`, `target()` (der Nutzer wie in `viewFor`, dazu `isMonitor`),
+ * `settings()`, `nodesById()`, `recapAuthor()`, `entry(id)` (der gespeicherte Eintrag),
+ * `create(entry)` und `update(entry, { title, playerText }, recap)`, die FANGs eigenes
+ * Speichern aufrufen und `{ ok, … }` liefern.
+ *
+ * Ein Spieler ändert nur seine eigenen Einträge, und an ihnen nur Überschrift und Text (beim
+ * Rückblick dazu die Seite). Tag, Art, Sichtbarkeit und Verweise bleiben, wie sie sind; so ist
+ * es auch in FANGs Formular.
+ */
+export function historyAs(deps) {
+    const who = async () => {
+        const target = await deps.target();
+        return { target, reason: chronicleAccess(deps.caller, target, await deps.settings()) };
+    };
+    return {
+        add: async (input) => {
+            const { target, reason } = await who();
+            if (reason) return { ok: false, reason };
+            const draft = playerEntryDraft(input, target, { nodesById: await deps.nodesById(), recapAuthor: await deps.recapAuthor() });
+            if (draft.reason) return { ok: false, reason: draft.reason, ...(draft.field ? { field: draft.field } : {}) };
+            return deps.create(draft.entry);
+        },
+        update: async (entryId, patch) => {
+            const { target, reason } = await who();
+            if (reason) return { ok: false, reason };
+            if (!isPlainObject(patch)) return { ok: false, reason: "invalid" };
+            for (const field of ["title", "text", "recap"]) if (!optString(patch[field])) return { ok: false, reason: "invalid", field };
+            const entry = typeof entryId === "string" && entryId ? await deps.entry(entryId) : null;
+            if (!entry) return { ok: false, reason: "no-entry" };
+            if (!playerMayEditEntry(entry, target.id)) return { ok: false, reason: "not-editable" };
+            if (typeof patch.recap === "string" && entry.kind !== "flashback") return { ok: false, reason: "invalid", field: "recap" };
+            const next = {
+                title: patch.title === undefined || patch.title === null ? str(entry.title) : patch.title.trim(),
+                playerText: patch.text === undefined || patch.text === null ? str(entry.playerText) : patch.text.trim()
+            };
+            if (!next.title && !next.playerText) return { ok: false, reason: "empty" };
+            return deps.update(entry, next, typeof patch.recap === "string" ? patch.recap : null);
+        }
+    };
+}
+
 // --- Die ganze Sicht -------------------------------------------------------------------------
 
 /**
@@ -355,6 +520,7 @@ export function viewFor(data, user, options = {}) {
     const ctx = { unknown: options.unknown ?? "Unknown", factionIds, zoneIds: visibleZoneIds };
     const viewNodes = nodes.map(n => projectNode(n, user, ctx)).filter(Boolean);
     const links = asList(graph.links).map(l => projectLink(l, nodesById, user)).filter(Boolean);
+    const relationshipTypes = projectRelationshipTypes(graph.relationshipTypes ?? data?.relationshipTypes, links, user);
 
     const entryCtx = { nodesById, factionsById, unknown: ctx.unknown, canReadPage: data?.canReadPage, entryVisible: data?.entryVisible };
     const history = asList(data?.history).map(e => projectEntry(e, user, entryCtx)).filter(Boolean);
@@ -371,7 +537,10 @@ export function viewFor(data, user, options = {}) {
         rights: rightsFor(data?.settings, user),
         nodes: viewNodes,
         links,
+        relationshipTypes,
         factions,
+        // Schalter des ganzen Graphen: Linien zu den Fraktionsnaben und die Legende.
+        display: { showFactionLines: graph.showFactionLines !== false, showFactionLegend: graph.showFactionLegend !== false },
         zones,
         history,
         notes

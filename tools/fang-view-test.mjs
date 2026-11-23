@@ -169,5 +169,117 @@ section("8. Notizen im Namen eines Nutzers (view.asUser)");
     ok(!v.isEmptyNote('<p><img src="a.webp"></p>') && !v.isEmptyNote("<p>@UUID[Actor.x]</p>"), "ein Bild oder ein Verweis allein ist nicht leer");
 }
 
+section("9. Graph wie in FANG: Lage, Beziehungsarten, Schalter");
+{
+    ok(viewA.factions.find(f => f.id === "fOpen")?.x === 120 && viewA.factions.find(f => f.id === "fOpen")?.y === 80, "Fraktion trägt ihre Lage im Graphen");
+    ok(v.projectNode({ id: "n", x: 5, y: 6 }, A)?.x === 5 && v.projectNode({ id: "n", x: 5, y: 6, hidden: true }, A)?.y === 6, "Figur trägt ihre Lage, auch verdeckt");
+    const open = viewA.links.find(l => l.id === "lOpen");
+    ok(open?.label === "travels with" && open.directional === true && open.source === "nA" && open.target === "nB" && open.relationshipType === "ally", "Verbindung mit Beschriftung, Richtung und Art");
+    ok(viewA.relationshipTypes.length === 1 && viewA.relationshipTypes[0].id === "ally" && viewA.relationshipTypes[0].color === "#2f9e44", "Spieler bekommt nur die Arten seiner Verbindungen");
+    ok(!JSON.stringify(viewA.relationshipTypes).includes("GEHEIM"), "die Art einer geheimen Verbindung bleibt weg");
+    const viewGM = v.viewFor(dataFor(fixture.users.GM), fixture.users.GM);
+    ok(viewGM.relationshipTypes.length === 2, "Spielleitung bekommt alle Arten");
+    ok(viewA.display.showFactionLines === false && viewA.display.showFactionLegend === true, "Schalter für Fraktionslinien und Legende");
+    const zone = (id) => viewA.zones.find(z => z.id === id);
+    ok(viewA.zones.every(z => "parentId" in z), "jeder Ort sagt, worin er liegt (Unterorte)");
+    ok(!viewA.zones.some(z => z.parentId && !zone(z.parentId)), "kein Verweis auf einen unbekannten Oberort");
+}
+
+section("10. Chronik im Namen eines Spielers (view.asUser.history)");
+{
+    const byId = new Map(fixture.graph.nodes.map(n => [n.id, n]));
+    const gm = { id: "userGM", isGM: true };
+    const make = ({ caller = gm, target = A, settings = { playerChronicle: true }, entries = [], author = { name: "Aria", nodeId: "nA" } } = {}) => {
+        const created = [], updated = [];
+        const store = new Map(entries.map(e => [e.id, e]));
+        const history = v.historyAs({
+            caller,
+            target: async () => target,
+            settings: async () => settings,
+            nodesById: async () => byId,
+            recapAuthor: async () => author,
+            entry: async (id) => store.get(id) ?? null,
+            create: async (draft) => { created.push(draft); return { ok: true, id: "neu", recapPageId: draft.kind === "flashback" ? "p1" : null }; },
+            update: async (entry, next, recap) => { updated.push([entry.id, next, recap]); return { ok: true, id: entry.id, recapPageId: null }; }
+        });
+        return { history, created, updated };
+    };
+
+    let t = make();
+    let r = await t.history.add({ title: "Am Hafen", text: "Wir trafen B.", nodeIds: ["nA", "nB"] });
+    ok(r.ok === true && r.id === "neu", "Spielleitung legt einen Eintrag für A an");
+    const d = t.created[0];
+    ok(d.kind === "insight" && d.title === "Am Hafen" && d.playerText === "Wir trafen B." && d.nodeIds.join() === "nA,nB", "Art, Überschrift, Text und Figuren kommen an");
+    ok(d.gameDate === null && d.knownSince === null, "ohne Tag: heute (FANG setzt ihn nach dem Hook)");
+    ok(!("visibility" in d) && !("gmText" in d) && !("authorUserId" in d), "Sichtbarkeit, GM-Text und Verfasser setzt nicht der Aufrufer");
+
+    r = await t.history.add({ kind: "encounter", title: "x", gameDate: { label: "3. Eleasis 1492 DR", sort: "1492-11-03", time: "18:30" }, knownSince: true });
+    ok(r.ok && t.created[1].gameDate.label === "3. Eleasis 1492 DR" && t.created[1].gameDate.time === "18:30" && t.created[1].knownSince === true, "abweichender Spieltag und „erst heute erfahren“");
+
+    r = await t.history.add({ kind: "flashback", recap: "<p>Was am Abend geschah.</p>" });
+    const rb = t.created[2];
+    ok(r.ok && rb.kind === "flashback" && rb.recapBy === "Aria" && rb.recap === "<p>Was am Abend geschah.</p>" && rb.playerText === "" && rb.nodeIds[0] === "nA", "Rückblick: gehört der Figur, Text auf der Seite, am Knoten der Figur");
+    ok(r.recapPageId === "p1", "Rückblick meldet seine Seite");
+
+    r = await t.history.add({ kind: "quest", title: "Auftrag", payload: { questId: "q1" } });
+    ok(r.ok && t.created[3].payload.questId === "q1", "Quest-Eintrag trägt seine Quest (Premium prüft sie über den Hook)");
+    r = await t.history.add({ kind: "quest", title: "Auftrag" });
+    ok(!r.ok && r.reason === "invalid" && r.field === "payload", "Quest-Eintrag ohne Quest geht nicht");
+
+    const before = t.created.length;
+    r = await t.history.add({ title: "x", nodeIds: ["nGmOnly"] });
+    ok(!r.ok && r.reason === "not-visible" && r.field === "nodeIds", "nicht zu einer Figur, die A nicht kennt");
+    r = await t.history.add({ title: "x", nodeIds: ["gibtEsNicht"] });
+    ok(!r.ok && r.reason === "no-node", "unbekannte Figur");
+    r = await t.history.add({ title: "x", nodeIds: ["nHidden"] });
+    ok(r.ok, "zu einer verdeckten Figur schon, wie im Formular");
+    r = await t.history.add({ text: "   " });
+    ok(!r.ok && r.reason === "empty", "leerer Eintrag");
+    r = await t.history.add({ kind: "faction", title: "x" });
+    ok(!r.ok && r.reason === "invalid" && r.field === "kind", "nur Arten, die ein Spieler wählen kann");
+    r = await t.history.add({ title: "x", gameDate: { sort: "1" } });
+    ok(!r.ok && r.field === "gameDate", "Spieltag braucht eine Beschriftung");
+    r = await t.history.add({ title: "x", recap: "<p>y</p>" });
+    ok(!r.ok && r.field === "recap", "Seitentext nur beim Rückblick");
+    r = await t.history.add("Text");
+    ok(!r.ok && r.reason === "invalid", "kein Objekt");
+    ok(t.created.length === before + 1, "bei einem Nein wird nichts angelegt");
+
+    r = await make({ caller: { id: "userB", isGM: false } }).history.add({ title: "x" });
+    ok(!r.ok && r.reason === "not-gm", "ein Spieler schreibt nicht für einen anderen");
+    r = await make({ target: null }).history.add({ title: "x" });
+    ok(!r.ok && r.reason === "no-user", "unbekannter Nutzer");
+    r = await make({ target: fixture.users.GM }).history.add({ title: "x" });
+    ok(!r.ok && r.reason === "not-player", "nicht im Namen einer Spielleitung");
+    r = await make({ settings: { playerChronicle: false } }).history.add({ title: "x" });
+    ok(!r.ok && r.reason === "not-allowed", "Welt erlaubt keine Spielereinträge");
+    r = await make({ target: { ...A, isMonitor: true } }).history.add({ title: "x" });
+    ok(!r.ok && r.reason === "not-allowed", "die Tischanzeige schreibt nicht");
+
+    const own = { id: "e1", kind: "insight", visibility: "players", editableByPlayers: true, authorUserId: "userA", title: "Alt", playerText: "alter Text" };
+    const foreign = { ...own, id: "e2", authorUserId: "userB" };
+    const locked = { ...own, id: "e3", editableByPlayers: false };
+    const gmEntry = { ...own, id: "e4", visibility: "gm" };
+    const recap = { ...own, id: "e5", kind: "flashback", title: "Recap by Aria", playerText: "" };
+    t = make({ entries: [own, foreign, locked, gmEntry, recap] });
+    r = await t.history.update("e1", { text: "neuer Text" });
+    ok(r.ok && t.updated[0][1].title === "Alt" && t.updated[0][1].playerText === "neuer Text", "eigener Eintrag: Text geändert, Überschrift bleibt");
+    r = await t.history.update("e2", { text: "x" });
+    ok(!r.ok && r.reason === "not-editable", "fremder Eintrag nicht");
+    r = await t.history.update("e3", { text: "x" });
+    ok(!r.ok && r.reason === "not-editable", "gesperrter Eintrag nicht");
+    r = await t.history.update("e4", { text: "x" });
+    ok(!r.ok && r.reason === "not-editable", "Eintrag der Spielleitung nicht");
+    r = await t.history.update("weg", { text: "x" });
+    ok(!r.ok && r.reason === "no-entry", "unbekannter Eintrag");
+    r = await t.history.update("e1", { title: "", text: "" });
+    ok(!r.ok && r.reason === "empty", "nicht leer machen");
+    r = await t.history.update("e5", { recap: "<p>neu</p>" });
+    ok(r.ok && t.updated.at(-1)[2] === "<p>neu</p>" && t.updated.at(-1)[1].title === "Recap by Aria", "Rückblick: Seite neu, Überschrift bleibt");
+    r = await t.history.update("e1", { recap: "<p>x</p>" });
+    ok(!r.ok && r.field === "recap", "Seite nur beim Rückblick");
+    ok(t.updated.length === 2, "bei einem Nein wird nichts geändert");
+}
+
 console.log(`\n${failed ? "=== FEHLER ===" : "=== ALLE TESTS BESTANDEN ==="}  (${passed} ok, ${failed} fail)`);
 process.exit(failed ? 1 : 0);

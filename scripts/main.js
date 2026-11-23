@@ -372,10 +372,13 @@ Hooks.once("init", () => {
         return view;
       },
       /**
-       * Act for another user, with that user's rules (GM only). For now their personal notes:
-       * an add-on that lets a player keep notes outside Foundry writes them back here, through
-       * the same save as FANG's own window (cleaned, empty deletes, hook fang.personalNoteSaved),
-       * and only for a character in that player's view, by the same rule as forUser.
+       * Act for another user, with that user's rules (GM only), for an add-on that lets a
+       * player work outside Foundry:
+       * - `notes`: their personal notes, through the same save as FANG's own window (cleaned,
+       *   empty deletes, hook fang.personalNoteSaved), only for a character in their view.
+       * - `history`: chronicle entries in their name, with the rights the player has in FANG:
+       *   the same way as an entry sent from their own FANG (hook fang.playerHistoryEntry),
+       *   their own entries only to change.
        * Every call resolves with { ok: true, ... } or { ok: false, reason }.
        */
       asUser: (userId) => {
@@ -389,6 +392,57 @@ Hooks.once("init", () => {
             node: async (nodeId) => ((await ensureApp()).graphData?.nodes ?? []).find(n => n.id === nodeId) ?? null,
             read: async (nodeId) => user()?.getFlag("fang", "personalNotes")?.[nodeId] ?? null,
             save: async (nodeId, html) => (await ensureApp())._savePersonalNote(nodeId, html, user())
+          }),
+          history: fangView.historyAs({
+            caller: { id: game.user.id, isGM: game.user.isGM },
+            target: async () => {
+              const u = user();
+              if (!u) return null;
+              const monitor = String(game.settings.get("fang", "monitorDisplayName") || "").trim().toLowerCase();
+              return { ...(await ensureApp())._viewUser(u), isMonitor: !!monitor && u.name.toLowerCase().includes(monitor) };
+            },
+            settings: async () => ({ playerChronicle: game.settings.get("fang", "playerChronicle") }),
+            nodesById: async () => new Map(((await ensureApp()).graphData?.nodes ?? []).map(n => [n.id, n])),
+            recapAuthor: async () => {
+              const app = await ensureApp();
+              const author = app._getRecapAuthors({ user: user() })[0] ?? null;
+              const node = author?.actorId ? (app.graphData?.nodes ?? []).find(n => n.actorId === author.actorId) : null;
+              return author ? { name: author.name, nodeId: node?.id ?? null } : null;
+            },
+            entry: async (entryId) => (await ensureApp())._getHistoryStore().entries.find(e => e.id === entryId) ?? null,
+            create: async (draft) => {
+              const app = await ensureApp();
+              const today = app.detectCurrentGameDate();
+              const title = draft.kind === "flashback"
+                ? app._localize("FANG.History.RecapBy", "Recap by {name}").replace("{name}", draft.recapBy || user().name)
+                : (draft.title || app._localize("FANG.History.Untitled", "Untitled insight"));
+              const result = await app._createPlayerHistoryEntry(user(), {
+                refs: draft.nodeIds.map(id => ({ type: "node", id })),
+                title,
+                playerText: draft.playerText,
+                gameDate: draft.gameDate,
+                knownSince: draft.knownSince === true ? today : draft.knownSince,
+                kind: draft.kind,
+                origin: "manual",
+                type: "manual",
+                editableByPlayers: true,
+                entryPayload: draft.payload,
+                onlyFor: draft.onlyFor
+              }, { notifyAuthor: false, recapContent: draft.recap });
+              if (!result.id) return { ok: false, reason: result.reason };
+              const saved = app._getHistoryStore().entries.find(e => e.id === result.id);
+              return { ok: true, id: result.id, recapPageId: saved?.recapPageId ?? null };
+            },
+            update: async (entry, next, recap) => {
+              const app = await ensureApp();
+              if (!await app._updateHistoryEntryFromPlayer(entry.id, next, user().id)) return { ok: false, reason: "failed" };
+              let recapPageId = entry.recapPageId ?? null;
+              if (typeof recap === "string") {
+                recapPageId = await app._writeRecapPage(entry.id, recap, user().id);
+                if (!recapPageId) return { ok: false, reason: "not-editable", field: "recap" };
+              }
+              return { ok: true, id: entry.id, recapPageId };
+            }
           })
         };
       },
@@ -1245,36 +1299,9 @@ Hooks.once("ready", async () => {
     if (data.action === "playerCreateHistoryEntry" && isRelayGM()) {
       if (!game.settings.get("fang", "playerChronicle")) return;
       if (!fangApp) fangApp = new FangApplication();
-      const payload = data.payload || {};
-      // The author is whoever sent the message, whatever the message says.
-      const sender = game.users.get(senderId);
-      if (!sender || sender.isGM) return;
-      payload.authorUserId = sender.id;
-      payload.authorName = sender.name;
-      // An add-on may check or trim what a player sends along (a journey, say).
-      if (Hooks.call("fang.playerHistoryEntry", payload, sender) === false) return;
-      const hasContent = String(payload.title || payload.playerText || "").trim();
-      if (!hasContent) return;
-      await fangApp._createHistoryEntry({
-        node: payload.nodeId ? { id: payload.nodeId } : null,
-        refs: Array.isArray(payload.refs) ? payload.refs : null,
-        title: payload.title,
-        playerText: payload.playerText,
-        gmText: "",
-        gameDate: payload.gameDate,
-        knownSince: payload.knownSince || null,
-        kind: payload.kind,
-        visibility: "players",
-        origin: payload.origin,
-        type: payload.type,
-        editableByPlayers: payload.editableByPlayers,
-        authorUserId: payload.authorUserId,
-        authorName: payload.authorName,
-        // The entry's own free-form bag, e.g. an add-on's location tag.
-        payload: (payload.entryPayload && typeof payload.entryPayload === "object") ? payload.entryPayload : null,
-        // A player may narrow who reads their entry, never widen it.
-        onlyFor: Array.isArray(payload.onlyFor) ? payload.onlyFor.filter(a => typeof a === "string") : null
-      });
+      // The author is whoever sent the message, whatever the message says. The same way as
+      // view.asUser(...).history.add, so both get exactly the same rights.
+      await fangApp._createPlayerHistoryEntry(game.users.get(senderId), data.payload || {});
     }
 
     if (data.action === "playerUpdateHistoryEntry" && isRelayGM()) {
