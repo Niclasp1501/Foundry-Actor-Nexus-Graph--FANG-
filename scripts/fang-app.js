@@ -1319,9 +1319,10 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
 
         const title = entry.title || this._localize("FANG.History.Untitled", "Untitled insight");
         const day = entry.gameDate?.label ? ` (${entry.gameDate.label})` : "";
-        // The author owns their own recap; everyone else may read it. The entry's own
-        // visibility still decides whether the entry shows up in a player's chronicle at all.
-        const ownership = { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER };
+        // The author owns their own recap; everyone else may read it, unless the entry is still
+        // concealed (then nobody else, until it is revealed). The entry's own visibility still
+        // decides whether the entry shows up in a player's chronicle at all.
+        const ownership = { default: entry.concealed ? CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE : CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER };
         if (ownerUserId && game.users.get(ownerUserId) && !game.users.get(ownerUserId).isGM) {
             ownership[ownerUserId] = CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER;
         }
@@ -1336,6 +1337,21 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         if (!page) return null;
         await this._updateHistoryEntry(entry.id, { recapPageId: page.id });
         return page.id;
+    }
+
+    /**
+     * Who may read the page of a recap follows its entry: nobody but the author and the GM
+     * while it is concealed, everyone once it is revealed. Without this, revealing would show
+     * the entry and keep its page shut, and concealing would leave the page open in Foundry's
+     * journal for anyone who looks there.
+     */
+    async _syncRecapPageAccess(entry) {
+        if (!game.user?.isGM || !entry?.recapPageId) return;
+        const journal = await this._getChronicleJournal();
+        const page = journal?.pages?.get(entry.recapPageId);
+        if (!page) return;
+        const wanted = entry.concealed ? CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE : CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER;
+        if (page.ownership?.default !== wanted) await page.update({ "ownership.default": wanted });
     }
 
     /**
@@ -1912,6 +1928,9 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
             // Empty means every player who may read player entries. Written for the entries
             // of a personal quest, whose completion used to reach every player.
             onlyFor: Array.isArray(entry.onlyFor) ? [...new Set(entry.onlyFor.filter(a => typeof a === "string" && a))] : [],
+            // Concealed: already in the chronicle, but read only by its author and the GM until
+            // it is revealed. For a recap a player writes ahead and shows later.
+            concealed: entry.concealed === true,
             refs,
             payload: entry.payload && typeof entry.payload === "object" ? foundry.utils.duplicate(entry.payload) : {}
         };
@@ -1963,6 +1982,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         if (!normalized) return null;
         if (!user?.isGM && normalized.visibility !== "players") return null;
         if (!user?.isGM && !fangView.entryAudienceAllows(normalized, this._viewUser(user))) return null;
+        if (!user?.isGM && !fangView.entryConcealAllows(normalized, user)) return null;
         // An add-on may say no for a player, e.g. FANG Premium for the entries of a quest
         // the player does not know.
         if (!user?.isGM && Hooks.call("fang.historyEntryVisible", normalized, user) === false) return null;
@@ -2042,7 +2062,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         return true;
     }
 
-    async _createHistoryEntry({ node = null, refs = null, title, playerText, gmText, gameDate, knownSince = null, kind, visibility, origin = "manual", type = "manual", editableByPlayers = true, authorUserId = null, authorName = "", recapPageId = null, payload = null, notifyAuthor = true, onlyFor = null, recapContent = null }) {
+    async _createHistoryEntry({ node = null, refs = null, title, playerText, gmText, gameDate, knownSince = null, kind, visibility, origin = "manual", type = "manual", editableByPlayers = true, authorUserId = null, authorName = "", recapPageId = null, payload = null, notifyAuthor = true, onlyFor = null, recapContent = null, concealed = false }) {
         if (!game.user?.isGM) {
             if (!this._canCreateHistoryEntry(false)) return false;
             game.socket.emit("module.fang", {
@@ -2063,7 +2083,8 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                     // The entry's own free-form bag (add-ons use it, e.g. a location tag),
                     // riding along inside the socket message's own payload wrapper.
                     entryPayload: payload,
-                    onlyFor
+                    onlyFor,
+                    concealed: concealed === true
                 }
             });
             ui.notifications.info(this._localize("FANG.History.PlayerSubmitted", "Event submitted."));
@@ -2106,6 +2127,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
             editableByPlayers,
             refs: entryRefs,
             onlyFor: Array.isArray(onlyFor) ? onlyFor : [],
+            concealed: concealed === true,
             payload: (payload && typeof payload === "object") ? payload : {}
         }));
         if (!await this._saveHistoryStore(store)) return false;
@@ -2146,6 +2168,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                     entryId,
                     title: patch.title,
                     playerText: patch.playerText,
+                    concealed: typeof patch.concealed === "boolean" ? patch.concealed : undefined,
                     authorUserId: game.user.id,
                     authorName: game.user.name
                 }
@@ -2176,7 +2199,9 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                 : current.payload
         });
         store.entries[index] = next;
-        return this._saveHistoryStore(store);
+        const saved = await this._saveHistoryStore(store);
+        if (saved && next.concealed !== current.concealed) await this._syncRecapPageAccess(next);
+        return saved;
     }
 
     /**
@@ -2217,6 +2242,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
             payload: (payload.entryPayload && typeof payload.entryPayload === "object") ? payload.entryPayload : null,
             // A player may narrow who reads their entry, never widen it.
             onlyFor: Array.isArray(payload.onlyFor) ? payload.onlyFor.filter(a => typeof a === "string") : null,
+            concealed: payload.concealed === true,
             notifyAuthor,
             recapContent
         });
@@ -2233,11 +2259,13 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         if (!game.user?.isGM || !entryId) return false;
         const entry = this._getHistoryStore().entries.find(item => item.id === entryId);
         if (!fangView.playerMayEditEntry(entry, senderId)) return false;
-        const cleanPatch = {
-            title: String(patch.title || "").trim(),
-            playerText: String(patch.playerText || "").trim()
-        };
-        if (!cleanPatch.title && !cleanPatch.playerText) return false;
+        // Only what is sent changes: revealing an entry sends nothing but `concealed`.
+        const cleanPatch = {};
+        if (patch.title !== undefined) cleanPatch.title = String(patch.title || "").trim();
+        if (patch.playerText !== undefined) cleanPatch.playerText = String(patch.playerText || "").trim();
+        if (typeof patch.concealed === "boolean") cleanPatch.concealed = patch.concealed;
+        if (!Object.keys(cleanPatch).length) return false;
+        if (!String(cleanPatch.title ?? entry.title ?? "").trim() && !String(cleanPatch.playerText ?? entry.playerText ?? "").trim()) return false;
         return this._updateHistoryEntry(entryId, cleanPatch);
     }
 
@@ -2709,6 +2737,8 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                         <label id="fang-history-title-label">${this._escapeHtml(this._localize("FANG.History.Title", "Title"))}</label>
                         <input type="text" id="fang-history-title" value="${this._escapeHtml(editingEntry?.title || "")}">
                         <select id="fang-history-recap-author" hidden>${recapAuthorOptions}</select>
+                        ${!editingEntry || isGM || editingEntry.authorUserId === game.user.id ? `<label class="fang-editor-check"><input type="checkbox" id="fang-history-concealed" ${editingEntry?.concealed ? "checked" : ""}> ${this._escapeHtml(this._localize("FANG.History.ConcealLabel", "Keep it concealed for now"))}</label>
+                        <p class="fang-hint">${this._escapeHtml(this._localize("FANG.History.ConcealHint", "Already in the chronicle, but only its author and the GM see it until it is revealed."))}</p>` : ""}
                         <div id="fang-history-location-extension"></div>
                     </div>
                     <div class="fang-history-col fang-history-col-texts">
@@ -2897,6 +2927,8 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
             const pickedEarlier = panel.querySelector('.fang-history-when button[data-when="earlier"]')?.classList.contains("active");
             if (!editingEntry && !dateReadonly && !pickedEarlier && dateOverride?.label) patch.gameDate = { ...dateOverride };
             if (Object.keys(extraPayload).length) patch.payload = extraPayload;
+            const concealBox = panel.querySelector("#fang-history-concealed");
+            if (concealBox) patch.concealed = !!concealBox.checked;
             if (JSON.stringify(refs) !== refsBefore) patch.refs = refs;
             if (!isGM && editingEntry) {
                 delete patch.kind;
@@ -3019,6 +3051,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                                                 ${entry.authorName ? (() => { const wer = game.users.get(entry.authorUserId); const label = this._escapeHtml(this._localize("FANG.History.EnteredBy", "Entered by {name}").replace("{name}", this._personLabel(wer, entry.authorName))); return `<span class="fang-history-author" data-tooltip="${label}" aria-label="${label}"><i class="fas fa-pen-nib" aria-hidden="true"></i>${this._personHtml(wer, entry.authorName)}</span>`; })() : ""}
                                                 ${entry.gameDate?.time ? `<span class="fang-history-time"><i class="fas fa-clock" aria-hidden="true"></i>${this._escapeHtml(entry.gameDate.time)}</span>` : ""}
                                                 <span class="fang-history-category">${this._escapeHtml(category.label)}</span>
+                                                ${entry.concealed ? `<span class="fang-history-category fang-history-concealed" data-tooltip="${this._escapeHtml(this._localize("FANG.History.ConcealHint", "Already in the chronicle, but only its author and the GM see it until it is revealed."))}"><i class="fas fa-eye-slash" aria-hidden="true"></i> ${this._escapeHtml(this._localize("FANG.History.Concealed", "Concealed"))}</span>` : ""}
                                             </div>
                                         </div>
                                         ${entry.knownSince?.label ? `<div class="fang-history-learned"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> ${this._escapeHtml(this._localize("FANG.History.LearnedOn", "Found out on {date}").replace("{date}", entry.knownSince.label))}</div>` : ""}
@@ -3030,6 +3063,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                                 <div class="fang-history-actions">
                                     ${entry.recapPageId || (canEdit && entry.kind === "flashback") ? `<button type="button" class="fang-icon-btn fang-history-recap" title="${this._escapeHtml(entry.recapPageId ? this._localize("FANG.History.RecapOpen", "Open recap") : this._localize("FANG.History.RecapCreate", "Write recap"))}"><i class="fas fa-book-open"></i></button>` : ""}
                                     ${focusRef ? `<button type="button" class="fang-icon-btn fang-history-focus" data-node-id="${this._escapeHtml(focusRef.id)}" title="${this._escapeHtml(this._localize("FANG.History.Focus", "Focus"))}"><i class="fas fa-crosshairs"></i></button>` : ""}
+                                    ${entry.concealed && (game.user?.isGM || fangView.playerMayEditEntry(entry, game.user?.id)) ? `<button type="button" class="fang-icon-btn fang-history-reveal" title="${this._escapeHtml(this._localize("FANG.History.Reveal", "Reveal"))}" aria-label="${this._escapeHtml(this._localize("FANG.History.Reveal", "Reveal"))}"><i class="fas fa-eye" aria-hidden="true"></i></button>` : ""}
                                     ${canEdit ? `<button type="button" class="fang-icon-btn fang-history-edit" title="${this._escapeHtml(this._localize("FANG.ContextMenu.Edit", "Edit"))}"><i class="fas fa-pen-to-square"></i></button>` : ""}
                                     ${canDelete ? `<button type="button" class="fang-icon-btn danger fang-history-delete" title="${this._escapeHtml(this._localize("FANG.UI.Delete", "Delete"))}"><i class="fas fa-trash"></i></button>` : ""}
                                 </div>
@@ -3098,6 +3132,15 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                 const entryId = event.currentTarget.closest(".fang-history-entry")?.dataset?.entryId;
                 const entry = this._getHistoryStore().entries.find(item => item.id === entryId);
                 if (entry) this._openAddHistoryEntryDialog({ node, refresh, entry });
+            });
+        });
+        panel.querySelectorAll(".fang-history-reveal").forEach(button => {
+            button.addEventListener("click", async (event) => {
+                const entryId = event.currentTarget.closest(".fang-history-entry")?.dataset?.entryId;
+                if (!entryId) return;
+                event.currentTarget.disabled = true;
+                await this._updateHistoryEntry(entryId, { concealed: false });
+                if (game.user?.isGM) refresh();
             });
         });
         panel.querySelectorAll(".fang-history-delete").forEach(button => {

@@ -46,16 +46,17 @@
     { "id": "hTravelHidden", "visibility": "players", "title": "Journey to the ruins", "playerText": "Asha and the stranger travel.", "refs": [{ "type": "node", "id": "nA" }, { "type": "node", "id": "nHidden" }], "payload": { "secret": "GEHEIM-20 payload" } },
     { "id": "hRecapA", "visibility": "players", "kind": "flashback", "title": "Recap by Asha", "playerText": "", "recapPageId": "pageGEHEIM-19", "authorUserId": "userA", "refs": [{ "type": "node", "id": "nA" }] },
     { "id": "hQuestA", "visibility": "players", "kind": "quest", "title": "GEHEIM-21 Asha's vow", "playerText": "The quest \"GEHEIM-21 Asha's vow\" is done.", "onlyFor": ["Actor.charA"], "payload": { "questId": "qVowA" }, "refs": [{ "type": "node", "id": "nA" }] },
+    { "id": "hConcealedA", "visibility": "players", "kind": "flashback", "concealed": true, "title": "GEHEIM-29 Recap by Asha, the night at the docks", "playerText": "", "recapPageId": "pageGEHEIM-30", "authorUserId": "userA", "authorName": "Player A", "gameDate": { "label": "1. Eleasis 1492 DR", "sort": "1492-11-01" }, "refs": [{ "type": "node", "id": "nA" }, { "type": "node", "id": "nB" }] },
     { "id": "hSecretFaction", "visibility": "players", "title": "Rumours", "playerText": "People whisper.", "refs": [{ "type": "faction", "id": "fSecret" }, { "type": "node", "id": "nB" }] }
   ],
   "notes": {
     "userA": { "nB": { "html": "<p>GEHEIM-22 I think Bram lies.</p>" }, "nGmOnly": { "html": "<p>GEHEIM-27 note on a node A no longer sees</p>" } },
     "userB": { "nB": { "html": "<p>GEHEIM-23 my own secret.</p>" } }
   },
-  "readablePages": { "userA": ["pageGEHEIM-19"], "userB": [] },
+  "readablePages": { "userA": ["pageGEHEIM-19", "pageGEHEIM-30"], "userB": [] },
   "settings": { "allowPlayerEditing": true, "playerPlaces": false, "playerChronicle": true },
   "allowed": {
-    "A": ["GEHEIM-19", "GEHEIM-21", "GEHEIM-22"],
+    "A": ["GEHEIM-19", "GEHEIM-21", "GEHEIM-22", "GEHEIM-29", "GEHEIM-30"],
     "B": ["GEHEIM-23"]
   }
 }

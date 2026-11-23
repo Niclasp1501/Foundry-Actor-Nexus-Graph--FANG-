@@ -198,15 +198,27 @@ export function entryAudienceAllows(entry, user) {
 }
 
 /**
+ * Ein verdeckter Eintrag (`concealed`) steht schon in der Chronik, lesen können ihn aber nur
+ * sein Verfasser und die Spielleitung, bis er aufgedeckt wird. Für alle anderen gibt es ihn
+ * nicht, auch nicht als Platzhalter: Schon „hier fehlt etwas“ verriete, dass es etwas gibt.
+ * Gebraucht für einen Rückblick, den ein Spieler vorab schreibt und später zeigt.
+ */
+export function entryConcealAllows(entry, user) {
+    if (!entry?.concealed || user?.isGM) return true;
+    return !!entry.authorUserId && entry.authorUserId === user?.id;
+}
+
+/**
  * Ob ein Eintrag für den Nutzer sichtbar ist, nach den Regeln von FANG selbst: Spielleitung
- * alles; Spieler nur `players`, nur wenn `onlyFor` sie einschließt, und nicht, wenn alle
- * Figuren, auf die er verweist, für sie unsichtbar sind.
+ * alles; Spieler nur `players`, nur wenn `onlyFor` sie einschließt, einen verdeckten nur als
+ * Verfasser, und nicht, wenn alle Figuren, auf die er verweist, für sie unsichtbar sind.
  */
 export function canSeeEntry(entry, user, nodesById) {
     if (!entry) return false;
     if (user?.isGM) return true;
     if (entry.visibility !== "players") return false;
     if (!entryAudienceAllows(entry, user)) return false;
+    if (!entryConcealAllows(entry, user)) return false;
     const nodeRefs = asList(entry.refs).filter(ref => ref?.type === "node");
     if (nodeRefs.length && !nodeRefs.some(ref => canSeeNode(nodesById.get(ref.id), user))) return false;
     const showsSomething = str(entry.playerText).trim() || entry.recapPageId || str(entry.title).trim();
@@ -214,7 +226,7 @@ export function canSeeEntry(entry, user, nodesById) {
 }
 
 const ENTRY_OPEN = ["id", "origin", "type", "kind", "createdAt", "updatedAt", "orderKey", "gameDate", "knownSince",
-    "visibility", "title", "authorName", "editableByPlayers"];
+    "visibility", "title", "authorName", "editableByPlayers", "concealed"];
 
 /**
  * Ein Eintrag, wie der Nutzer ihn liest, oder `null`. Ohne `gmText`, ohne `payload` (dessen
@@ -381,7 +393,8 @@ function readDate(value) {
  * `input`: `kind`, `title`, `text` (Klartext für das Protokoll), `recap` (HTML der
  * Rückblick-Seite, nur bei `flashback`), `nodeIds`, `gameDate` (`{ label, sort?, time? }`,
  * fehlt er, gilt heute), `knownSince` (`true` für „erst heute erfahren“, oder ein Spieltag),
- * `onlyFor` (Akteure), `payload` (Daten eines Zusatzmoduls, etwa ein Ort oder eine Quest).
+ * `onlyFor` (Akteure), `payload` (Daten eines Zusatzmoduls, etwa ein Ort oder eine Quest),
+ * `concealed` (verdeckt: nur der Spieler und die Spielleitung lesen ihn, bis er aufgedeckt wird).
  *
  * `ctx`: `nodesById`, `recapAuthor` (`{ name, nodeId }` für den Rückblick des Spielers).
  */
@@ -397,6 +410,7 @@ export function playerEntryDraft(input, target, ctx = {}) {
     if (input.onlyFor !== undefined && input.onlyFor !== null
         && (!Array.isArray(input.onlyFor) || input.onlyFor.some(a => typeof a !== "string" || !a))) return bad("onlyFor");
     if (input.payload !== undefined && input.payload !== null && !isPlainObject(input.payload)) return bad("payload");
+    if (input.concealed !== undefined && input.concealed !== null && typeof input.concealed !== "boolean") return bad("concealed");
     if (kind === "quest" && typeof input.payload?.questId !== "string") return bad("payload");
     const gameDate = readDate(input.gameDate);
     if (gameDate === undefined) return bad("gameDate");
@@ -425,7 +439,8 @@ export function playerEntryDraft(input, target, ctx = {}) {
         gameDate,
         knownSince,
         onlyFor: input.onlyFor ? [...new Set(input.onlyFor)] : null,
-        payload: input.payload ? clone(input.payload) : null
+        payload: input.payload ? clone(input.payload) : null,
+        concealed: input.concealed === true
     };
     if (kind === "flashback") {
         // Wie im Formular: Ein Rückblick gehört einer Figur. Er trägt deren Namen als
@@ -452,8 +467,8 @@ export function playerEntryDraft(input, target, ctx = {}) {
  * Speichern aufrufen und `{ ok, … }` liefern.
  *
  * Ein Spieler ändert nur seine eigenen Einträge, und an ihnen nur Überschrift und Text (beim
- * Rückblick dazu die Seite). Tag, Art, Sichtbarkeit und Verweise bleiben, wie sie sind; so ist
- * es auch in FANGs Formular.
+ * Rückblick dazu die Seite) und ob er verdeckt ist. Tag, Art, Sichtbarkeit und Verweise
+ * bleiben, wie sie sind; so ist es auch in FANGs Formular.
  */
 export function historyAs(deps) {
     const who = async () => {
@@ -473,6 +488,7 @@ export function historyAs(deps) {
             if (reason) return { ok: false, reason };
             if (!isPlainObject(patch)) return { ok: false, reason: "invalid" };
             for (const field of ["title", "text", "recap"]) if (!optString(patch[field])) return { ok: false, reason: "invalid", field };
+            if (patch.concealed !== undefined && patch.concealed !== null && typeof patch.concealed !== "boolean") return { ok: false, reason: "invalid", field: "concealed" };
             const entry = typeof entryId === "string" && entryId ? await deps.entry(entryId) : null;
             if (!entry) return { ok: false, reason: "no-entry" };
             if (!playerMayEditEntry(entry, target.id)) return { ok: false, reason: "not-editable" };
@@ -482,6 +498,7 @@ export function historyAs(deps) {
                 playerText: patch.text === undefined || patch.text === null ? str(entry.playerText) : patch.text.trim()
             };
             if (!next.title && !next.playerText) return { ok: false, reason: "empty" };
+            if (typeof patch.concealed === "boolean") next.concealed = patch.concealed;
             return deps.update(entry, next, typeof patch.recap === "string" ? patch.recap : null);
         }
     };

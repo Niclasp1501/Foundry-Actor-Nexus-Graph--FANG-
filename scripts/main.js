@@ -427,7 +427,8 @@ Hooks.once("init", () => {
                 type: "manual",
                 editableByPlayers: true,
                 entryPayload: draft.payload,
-                onlyFor: draft.onlyFor
+                onlyFor: draft.onlyFor,
+                concealed: draft.concealed
               }, { notifyAuthor: false, recapContent: draft.recap });
               if (!result.id) return { ok: false, reason: result.reason };
               const saved = app._getHistoryStore().entries.find(e => e.id === result.id);
@@ -1309,7 +1310,8 @@ Hooks.once("ready", async () => {
       const payload = data.payload || {};
       await fangApp._updateHistoryEntryFromPlayer(payload.entryId, {
         title: payload.title,
-        playerText: payload.playerText
+        playerText: payload.playerText,
+        concealed: payload.concealed
       }, senderId);
     }
 

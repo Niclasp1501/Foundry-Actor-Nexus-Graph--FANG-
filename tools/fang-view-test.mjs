@@ -281,5 +281,38 @@ section("10. Chronik im Namen eines Spielers (view.asUser.history)");
     ok(t.updated.length === 2, "bei einem Nein wird nichts geändert");
 }
 
+section("11. Verdeckte Einträge");
+{
+    const own = viewA.history.find(e => e.id === "hConcealedA");
+    ok(own && own.concealed === true && own.mine === true && own.canEdit === true, "Verfasser sieht seinen verdeckten Rückblick, als verdeckt markiert");
+    ok(own?.recapPageId === "pageGEHEIM-30", "und kommt an seine Seite");
+    ok(!viewB.history.some(e => e.id === "hConcealedA"), "ein anderer Spieler bekommt ihn nicht, obwohl er die Figuren sieht");
+    ok(!JSON.stringify(viewB).includes("Concealed") && viewB.history.length === v.viewFor(dataFor(B), B).history.length, "auch keinen Platzhalter");
+    const gmView = v.viewFor(dataFor(fixture.users.GM), fixture.users.GM);
+    ok(gmView.history.some(e => e.id === "hConcealedA" && e.concealed === true), "die Spielleitung sieht ihn");
+    const revealed = { ...fixture.history.find(e => e.id === "hConcealedA"), concealed: false };
+    ok(v.canSeeEntry(revealed, B, new Map(fixture.graph.nodes.map(n => [n.id, n]))), "aufgedeckt sieht ihn jeder, der die Chronik sieht");
+    ok(v.entryConcealAllows({ concealed: true, authorUserId: null }, A) === false, "ohne Verfasser: nur die Spielleitung");
+
+    const byId = new Map(fixture.graph.nodes.map(n => [n.id, n]));
+    const created = [], updated = [];
+    const entry = { id: "e1", kind: "flashback", visibility: "players", editableByPlayers: true, authorUserId: "userA", title: "Recap by Aria", playerText: "", concealed: true };
+    const h = v.historyAs({
+        caller: { id: "userGM", isGM: true }, target: async () => A, settings: async () => ({ playerChronicle: true }),
+        nodesById: async () => byId, recapAuthor: async () => ({ name: "Aria", nodeId: "nA" }),
+        entry: async (id) => (id === "e1" ? entry : null),
+        create: async (d) => { created.push(d); return { ok: true, id: "neu" }; },
+        update: async (e, next) => { updated.push(next); return { ok: true, id: e.id }; }
+    });
+    let r = await h.add({ kind: "flashback", recap: "<p>x</p>", concealed: true, gameDate: { label: "1. Eleasis 1492 DR" } });
+    ok(r.ok && created[0].concealed === true && created[0].gameDate.label === "1. Eleasis 1492 DR", "API: verdeckter Rückblick an einem früheren Tag");
+    r = await h.add({ title: "x" });
+    ok(r.ok && created[1].concealed === false, "ohne Angabe nicht verdeckt");
+    r = await h.add({ title: "x", concealed: "ja" });
+    ok(!r.ok && r.field === "concealed", "verdeckt ist ein Wahrheitswert");
+    r = await h.update("e1", { concealed: false });
+    ok(r.ok && updated[0].concealed === false && updated[0].title === "Recap by Aria", "der Verfasser deckt auf, sonst bleibt alles");
+}
+
 console.log(`\n${failed ? "=== FEHLER ===" : "=== ALLE TESTS BESTANDEN ==="}  (${passed} ok, ${failed} fail)`);
 process.exit(failed ? 1 : 0);
