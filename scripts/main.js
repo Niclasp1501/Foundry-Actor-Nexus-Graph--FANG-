@@ -371,6 +371,27 @@ Hooks.once("init", () => {
         Hooks.callAll("fang.viewForUser", app, user, view);
         return view;
       },
+      /**
+       * Act for another user, with that user's rules (GM only). For now their personal notes:
+       * an add-on that lets a player keep notes outside Foundry writes them back here, through
+       * the same save as FANG's own window (cleaned, empty deletes, hook fang.personalNoteSaved),
+       * and only for a character in that player's view, by the same rule as forUser.
+       * Every call resolves with { ok: true, ... } or { ok: false, reason }.
+       */
+      asUser: (userId) => {
+        // Only a GM acts for someone else; the rules and the order of checks live in
+        // fang-view.mjs (notesAs), this only connects them to Foundry.
+        const user = () => game.users.get(userId) ?? null;
+        return {
+          notes: fangView.notesAs({
+            caller: { id: game.user.id, isGM: game.user.isGM },
+            target: async () => (user() ? (await ensureApp())._viewUser(user()) : null),
+            node: async (nodeId) => ((await ensureApp()).graphData?.nodes ?? []).find(n => n.id === nodeId) ?? null,
+            read: async (nodeId) => user()?.getFlag("fang", "personalNotes")?.[nodeId] ?? null,
+            save: async (nodeId, html) => (await ensureApp())._savePersonalNote(nodeId, html, user())
+          })
+        };
+      },
       /** What a user may change in FANG, by the world settings. */
       rightsFor: (userId) => {
         const user = game.users.get(userId);

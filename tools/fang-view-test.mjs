@@ -115,5 +115,59 @@ ok(!v.playerMayEditEntry(fixture.history.find(e => e.id === "hTravelHidden"), "u
 ok(v.entryAudienceAllows({ onlyFor: ["charA"] }, A) && v.entryAudienceAllows({ onlyFor: ["Actor.charA"] }, A), "onlyFor mit Kennung und mit Actor.-Präfix");
 ok(!v.entryAudienceAllows({ onlyFor: ["Actor.charA"] }, B) && v.entryAudienceAllows({ onlyFor: ["Actor.charA"] }, fixture.users.GM), "onlyFor: B nein, Spielleitung ja");
 
+section("8. Notizen im Namen eines Nutzers (view.asUser)");
+{
+    const byId = new Map(fixture.graph.nodes.map(n => [n.id, n]));
+    // Ein nachgebauter Speicher: save bereinigt nicht (das tut Foundry), leer löscht wie FANG.
+    const make = (caller, target) => {
+        const store = { nB: { html: "<p>alt</p>", updated: 1 } };
+        const saved = [];
+        const notes = v.notesAs({
+            caller,
+            target: async () => target,
+            node: async (id) => byId.get(id) ?? null,
+            read: async (id) => store[id] ?? null,
+            save: async (id, html) => { saved.push([id, html]); if (v.isEmptyNote(html)) delete store[id]; else store[id] = { html, updated: 2 }; }
+        });
+        return { notes, store, saved };
+    };
+    const gm = { id: "userGM", isGM: true };
+
+    let t = make(gm, A);
+    let r = await t.notes.set("nA", "<p>neu</p>");
+    ok(r.ok === true && r.deleted === false && t.store.nA?.html === "<p>neu</p>", "Spielleitung schreibt A's Notiz zu einer sichtbaren Figur");
+    r = await t.notes.get("nA");
+    ok(r.ok === true && r.html === "<p>neu</p>" && r.updated === 2, "und liest sie zurück");
+    r = await t.notes.set("nHidden", "<p>Fremder</p>");
+    ok(r.ok === true, "Notiz zu einer verdeckten Figur geht, wie im Fenster");
+    r = await t.notes.set("nB", "<p> &nbsp;</p>");
+    ok(r.ok === true && r.deleted === true && !t.store.nB, "leerer Inhalt löscht die Notiz");
+    r = await t.notes.get("nB");
+    ok(r.ok === true && r.html === "" && r.updated === null, "gelöschte Notiz liest sich leer");
+
+    r = await t.notes.set("nGmOnly", "<p>x</p>");
+    ok(r.ok === false && r.reason === "not-visible", "nicht zu einer gmOnly-Figur (gleiche Regel wie viewFor)");
+    ok(!t.saved.some(([id]) => id === "nGmOnly"), "dabei wird nichts gespeichert");
+    r = await t.notes.get("nGmOnly");
+    ok(r.ok === false && r.reason === "not-visible", "und auch nicht gelesen");
+    r = await t.notes.set("gibtEsNicht", "<p>x</p>");
+    ok(r.ok === false && r.reason === "no-node", "unbekannte Figur");
+    r = await t.notes.set("nA", 42);
+    ok(r.ok === false && r.reason === "invalid", "Inhalt muss Text sein");
+
+    t = make({ id: "userB", isGM: false }, A);
+    r = await t.notes.set("nA", "<p>von B</p>");
+    ok(r.ok === false && r.reason === "not-gm" && !t.saved.length, "ein Spieler schreibt nicht für einen anderen");
+    t = make({ id: "userA", isGM: false }, A);
+    r = await t.notes.set("nA", "<p>selbst</p>");
+    ok(r.ok === true, "für sich selbst schon");
+    t = make(gm, null);
+    r = await t.notes.get("nA");
+    ok(r.ok === false && r.reason === "no-user", "unbekannter Nutzer");
+
+    ok(v.isEmptyNote("<p><br></p>") && v.isEmptyNote("") && !v.isEmptyNote("<p>x</p>"), "leer: kein sichtbarer Text");
+    ok(!v.isEmptyNote('<p><img src="a.webp"></p>') && !v.isEmptyNote("<p>@UUID[Actor.x]</p>"), "ein Bild oder ein Verweis allein ist nicht leer");
+}
+
 console.log(`\n${failed ? "=== FEHLER ===" : "=== ALLE TESTS BESTANDEN ==="}  (${passed} ok, ${failed} fail)`);
 process.exit(failed ? 1 : 0);

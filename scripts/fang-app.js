@@ -11046,17 +11046,26 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         return typeof raw === "string" ? raw : "";
     }
 
-    /** Speichert die eigene Notiz; eine leere löscht sie. Bereinigt, damit nie Skript darin steht. */
-    async _savePersonalNote(nodeId, html) {
-        if (!nodeId) return false;
+    /**
+     * Speichert die Notiz eines Nutzers; eine leere löscht sie. Bereinigt, damit nie Skript
+     * darin steht. Ohne `user` die eigene. Für einen anderen Nutzer nur über
+     * `api.view.asUser`, das vorher prüft, ob die Figur in dessen Sicht liegt; Foundry lässt
+     * eine Spielleitung, auch eine Assistenz, andere Nutzer ändern.
+     * Der Hook kommt auch beim Löschen, mit `deleted: true`: Wer eine Liste der Notizen zeigt,
+     * muss eine gelöschte genauso verschwinden lassen, wie er eine neue zeigt.
+     */
+    async _savePersonalNote(nodeId, html, user = game.user) {
+        if (!nodeId || !user) return false;
         const clean = foundry.utils.cleanHTML(String(html ?? "")).trim();
-        const visible = clean.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
-        if (!visible && !/<img|@UUID/i.test(clean)) {
-            if (this._getPersonalNote(nodeId)) await game.user.unsetFlag("fang", `personalNotes.${nodeId}`);
+        if (fangView.isEmptyNote(clean)) {
+            if (this._getPersonalNote(nodeId, user)) {
+                await user.unsetFlag("fang", `personalNotes.${nodeId}`);
+                Hooks.callAll("fang.personalNoteSaved", this, { nodeId, user, deleted: true });
+            }
             return true;
         }
-        await game.user.setFlag("fang", `personalNotes.${nodeId}`, { html: clean, updated: Date.now() });
-        Hooks.callAll("fang.personalNoteSaved", this, { nodeId, user: game.user });
+        await user.setFlag("fang", `personalNotes.${nodeId}`, { html: clean, updated: Date.now() });
+        Hooks.callAll("fang.personalNoteSaved", this, { nodeId, user, deleted: false });
         return true;
     }
 

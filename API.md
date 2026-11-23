@@ -32,6 +32,7 @@ All readers return copies. Writing to a copy changes nothing.
 ## What another user sees
 
 - `api.view.forUser(userId)` (GM only) everything that user sees of FANG, already projected: `{ user, rights, nodes, links, factions, zones, history, notes }`, and whatever add-ons add (FANG Premium: `quests`, `whereabouts`, `followed`, `rights.travel`, and the journey and quest fields of an entry's `payload`). Hidden characters come with their alias and without actor, picture, description or role; nothing `gmOnly`; places the user does not know are left out, and so is the place around a room they do know; no `gmText`, `gmNotes`, `gmLinks`, no `payload` unless an add-on names its fields, the author's id only on the user's own entries, a recap page only when the user may read it, and only the user's own personal notes. It is meant for a program that reads on behalf of a player, such as a companion app, and gives it exactly what that player's FANG shows.
+- `api.view.asUser(userId)` (GM only, an assistant GM is enough) acts for that user under their rules. For now `.notes.get(nodeId)` resolves with `{ ok: true, html, updated }` and `.notes.set(nodeId, html)` with `{ ok: true, deleted }`: the same save as FANG's own window, cleaned with `cleanHTML`, empty text deletes the note, the hook `fang.personalNoteSaved` fires. Both work only for a character in that user's view, by the same rule as `forUser`; otherwise they resolve with `{ ok: false, reason }`, `reason` being `not-gm`, `no-user`, `no-node`, `not-visible` or `invalid`. For an add-on that lets a player keep their notes outside Foundry.
 - `api.view.rightsFor(userId)` `{ graph, places, chronicle, notes }`: what the user may change, by FANG's settings.
 
 The rules live in `scripts/fang-view.mjs` as plain functions without `game` (`viewFor(data, user)`, `canSeeNode`, `canSeeEntry`, `projectEntry`, `rightsFor`, `playerMayEditEntry` and more), shared with FANG's own window and tested in Node by `tools/fang-view-test.mjs` against a fixture whose every secret carries a mark.
@@ -99,6 +100,7 @@ Named `fang.*` and called with Foundry's `Hooks.on`. The first argument is alway
 | `fang.historyEntryCreated` | `app, entry` | a chronicle entry was stored |
 | `fang.questChanged` | `app, { node, quest, change, origin }` | a quest was linked to a node, changed or removed from it; `change = "linked" \| "updated" \| "unlinked"`, `node` and `quest` are copies. Fires only on the client where the change was made |
 | `fang.saved` | `app, { data }` | the graph was written |
+| `fang.personalNoteSaved` | `app, { nodeId, user, deleted }` | a personal note was saved or deleted, in FANG's window or through `view.asUser` |
 | `fang.historyEntryVisible` | `entry, user` | FANG asks whether a player may read an entry; return `false` to hide it. Called with `Hooks.call`, so the first `false` wins |
 | `fang.viewForUser` | `app, user, view` | `view.forUser` built a view; add your part to `view` (read-only for everything else) |
 

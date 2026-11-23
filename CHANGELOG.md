@@ -3,6 +3,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Module versions follow the Foundry-targeted `<foundry-major>.<YYMM>.<patch>` release scheme documented in `AGENTS.md`.
 
+## [Unreleased]
+
+### Added
+- **Notes for another user, for add-ons.** `api.view.asUser(userId).notes` reads and writes a player's personal note on their behalf, for a GM-side add-on that lets players keep their notes outside Foundry. It saves exactly like FANG's own window, and only for a character in that player's view (see API.md).
+
+### Changed
+- **Deleting a personal note is announced too.** The hook `fang.personalNoteSaved` now also fires when a note is emptied, with `deleted: true`, so a list of notes can drop it at once.
+
 ## [14.2611.3] - 2026-11-23
 
 ### Added

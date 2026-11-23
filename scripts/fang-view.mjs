@@ -260,6 +260,68 @@ export function playerMayEditEntry(entry, userId) {
     return entry.authorUserId === userId;
 }
 
+// --- Persönliche Notizen ---------------------------------------------------------------------
+
+/**
+ * Ob eine bereinigte Notiz leer ist. Leer heißt: kein sichtbarer Text, kein Bild, kein
+ * Verweis. Eine leere Notiz wird nicht gespeichert, sondern gelöscht.
+ */
+export function isEmptyNote(cleanHtml) {
+    const html = str(cleanHtml).trim();
+    const visible = html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
+    return !visible && !/<img|@UUID/i.test(html);
+}
+
+/**
+ * Darf `caller` die Notiz von `target` zu `node` lesen oder schreiben? `null` heißt ja,
+ * sonst der Grund: `not-gm` (nur eine Spielleitung handelt für andere), `no-user`,
+ * `no-node`, `not-visible` (die Figur liegt nicht in der Sicht des Nutzers, dieselbe Regel
+ * wie in `viewFor`). Wer für sich selbst schreibt, braucht keine Spielleitung zu sein.
+ */
+export function noteAccess(caller, target, node) {
+    if (!target?.id) return "no-user";
+    if (!caller?.isGM && caller?.id !== target.id) return "not-gm";
+    if (!node) return "no-node";
+    if (!canSeeNode(node, target)) return "not-visible";
+    return null;
+}
+
+/**
+ * Notizen im Namen eines anderen Nutzers lesen und schreiben (`api.view.asUser(id).notes`).
+ * Hier ohne `game`: Was Foundry beiträgt, kommt als Funktion herein, damit der ganze Ablauf
+ * in Node prüfbar ist.
+ *
+ * `deps`: `caller` (wer aufruft, `{ id, isGM }`), `target()` (der Nutzer als
+ * `{ id, isGM, ownedActorIds }` oder `null`), `node(nodeId)`, `read(nodeId)` (die gespeicherte
+ * Notiz `{ html, updated }` oder `null`), `save(nodeId, html)` (FANGs eigenes Speichern:
+ * bereinigt, leer löscht, Hook).
+ *
+ * Jeder Aufruf endet mit `{ ok: true, … }` oder `{ ok: false, reason }`, nie mit einem Fehler.
+ */
+export function notesAs(deps) {
+    const access = async (nodeId) => {
+        const target = await deps.target();
+        const node = target ? await deps.node(nodeId) : null;
+        return noteAccess(deps.caller, target, node);
+    };
+    return {
+        get: async (nodeId) => {
+            const reason = await access(nodeId);
+            if (reason) return { ok: false, reason };
+            const note = await deps.read(nodeId);
+            return { ok: true, html: typeof note?.html === "string" ? note.html : "", updated: note?.updated ?? null };
+        },
+        set: async (nodeId, html) => {
+            if (html !== null && html !== undefined && typeof html !== "string") return { ok: false, reason: "invalid" };
+            const reason = await access(nodeId);
+            if (reason) return { ok: false, reason };
+            await deps.save(nodeId, html ?? "");
+            const after = await deps.read(nodeId);
+            return { ok: true, deleted: !(typeof after?.html === "string" && after.html) };
+        }
+    };
+}
+
 // --- Die ganze Sicht -------------------------------------------------------------------------
 
 /**
