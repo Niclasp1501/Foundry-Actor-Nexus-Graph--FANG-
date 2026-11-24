@@ -491,6 +491,7 @@
         "PersonalNotes": {
             "Title": "Moja notatka",
             "Empty": "Brak notatki. Zapisz, co podejrzewasz lub wiesz o tej postaci.",
+            "EmptyLink": "Brak notatki. Zapisz, co podejrzewasz lub wiesz o tym powiązaniu.",
             "Write": "Napisz notatkę",
             "Edit": "Edytuj notatkę",
             "EditorTitle": "Moja notatka o {name}",

@@ -491,6 +491,7 @@
         "PersonalNotes": {
             "Title": "Mijn notitie",
             "Empty": "Nog geen notitie. Schrijf op wat je over dit personage vermoedt of weet.",
+            "EmptyLink": "Nog geen notitie. Schrijf op wat je over deze verbinding vermoedt of weet.",
             "Write": "Notitie schrijven",
             "Edit": "Notitie bewerken",
             "EditorTitle": "Mijn notitie over {name}",

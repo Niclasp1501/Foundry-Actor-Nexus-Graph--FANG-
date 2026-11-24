@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
+- **A personal note on a connection.** A connection's description is the same for everyone; now each player can also keep their own note on it, which only they see, like the personal note on a character. It sits in the connection's info card, and add-ons reach it through `view.forUser` (`linkNotes`) and `view.asUser(userId).linkNotes`.
 - **Notes for another user, for add-ons.** `api.view.asUser(userId).notes` reads and writes a player's personal note on their behalf, for a GM-side add-on that lets players keep their notes outside Foundry. It saves exactly like FANG's own window, and only for a character in that player's view (see API.md).
 - **Chronicle entries in a player's name, for add-ons.** `api.view.asUser(userId).history.add` and `.update` write and change a player's entries, recaps included, with exactly the rights the player has in FANG: the same way as an entry from their own FANG, add-ons check it, and only their own entries can be changed.
 - **Concealed chronicle entries.** "Keep it concealed for now" puts an entry, a recap above all, into the chronicle on its own day while only its author and the GM see it, its recap page included. The GM or the author reveals it with the eye button, and from then on everyone who reads the chronicle sees it.

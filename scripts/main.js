@@ -368,6 +368,7 @@ Hooks.once("init", () => {
             playerChronicle: game.settings.get("fang", "playerChronicle")
           },
           notes: clone(user.getFlag("fang", "personalNotes") ?? {}),
+          linkNotes: clone(user.getFlag("fang", "personalLinkNotes") ?? {}),
           knownZoneIds: user.isGM ? [] : [...app._zonesKnownTo(user)],
           canReadPage: (id) => !!pageOf(id)?.testUserPermission?.(user, "OBSERVER"),
           pageContent: (id) => String(pageOf(id)?.text?.content ?? ""),
@@ -393,6 +394,7 @@ Hooks.once("init", () => {
        * player work outside Foundry:
        * - `notes`: their personal notes, through the same save as FANG's own window (cleaned,
        *   empty deletes, hook fang.personalNoteSaved), only for a character in their view.
+       * - `linkNotes`: the same for their notes on a connection, only for one in their view.
        * - `history`: chronicle entries in their name, with the rights the player has in FANG:
        *   the same way as an entry sent from their own FANG (hook fang.playerHistoryEntry),
        *   their own entries only to change.
@@ -409,6 +411,14 @@ Hooks.once("init", () => {
             node: async (nodeId) => ((await ensureApp()).graphData?.nodes ?? []).find(n => n.id === nodeId) ?? null,
             read: async (nodeId) => user()?.getFlag("fang", "personalNotes")?.[nodeId] ?? null,
             save: async (nodeId, html) => (await ensureApp())._savePersonalNote(nodeId, html, user())
+          }),
+          linkNotes: fangView.linkNotesAs({
+            caller: { id: game.user.id, isGM: game.user.isGM },
+            target: async () => (user() ? (await ensureApp())._viewUser(user()) : null),
+            link: async (linkId) => ((await ensureApp()).graphData?.links ?? []).find(l => l.id === linkId) ?? null,
+            nodesById: async () => new Map(((await ensureApp()).graphData?.nodes ?? []).map(n => [n.id, n])),
+            read: async (linkId) => user()?.getFlag("fang", "personalLinkNotes")?.[linkId] ?? null,
+            save: async (linkId, html) => (await ensureApp())._savePersonalNote(linkId, html, user(), "link")
           }),
           history: fangView.historyAs({
             caller: { id: game.user.id, isGM: game.user.isGM },

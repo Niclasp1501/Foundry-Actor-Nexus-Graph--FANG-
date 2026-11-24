@@ -491,6 +491,7 @@
         "PersonalNotes": {
             "Title": "My note",
             "Empty": "No note yet. Write down what you suspect or know about this character.",
+            "EmptyLink": "No note yet. Write down what you suspect or know about this connection.",
             "Write": "Write a note",
             "Edit": "Edit note",
             "EditorTitle": "My note on {name}",

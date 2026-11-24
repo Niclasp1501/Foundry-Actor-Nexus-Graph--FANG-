@@ -491,6 +491,7 @@
         "PersonalNotes": {
             "Title": "Meine Notiz",
             "Empty": "Noch keine Notiz. Schreib dir auf, was du über diese Figur vermutest oder weißt.",
+            "EmptyLink": "Noch keine Notiz. Schreib dir auf, was du über diese Verbindung vermutest oder weißt.",
             "Write": "Notiz schreiben",
             "Edit": "Notiz bearbeiten",
             "EditorTitle": "Meine Notiz zu {name}",

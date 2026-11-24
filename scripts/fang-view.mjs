@@ -319,12 +319,14 @@ export function isEmptyNote(cleanHtml) {
  * sonst der Grund: `not-gm` (nur eine Spielleitung handelt für andere), `no-user`,
  * `no-node`, `not-visible` (die Figur liegt nicht in der Sicht des Nutzers, dieselbe Regel
  * wie in `viewFor`). Wer für sich selbst schreibt, braucht keine Spielleitung zu sein.
+ * `rule` gilt für Notizen an etwas anderem als einer Figur: `missing` ist dann der Grund,
+ * wenn es fehlt, `visible(subject, target)` die Regel der Sicht.
  */
-export function noteAccess(caller, target, node) {
+export function noteAccess(caller, target, node, rule = {}) {
     if (!target?.id) return "no-user";
     if (!caller?.isGM && caller?.id !== target.id) return "not-gm";
-    if (!node) return "no-node";
-    if (!canSeeNode(node, target)) return "not-visible";
+    if (!node) return rule.missing ?? "no-node";
+    if (!(rule.visible ?? canSeeNode)(node, target)) return "not-visible";
     return null;
 }
 
@@ -344,7 +346,7 @@ export function notesAs(deps) {
     const access = async (nodeId) => {
         const target = await deps.target();
         const node = target ? await deps.node(nodeId) : null;
-        return noteAccess(deps.caller, target, node);
+        return noteAccess(deps.caller, target, node, deps.rule ? await deps.rule() : {});
     };
     return {
         get: async (nodeId) => {
@@ -362,6 +364,23 @@ export function notesAs(deps) {
             return { ok: true, deleted: !(typeof after?.html === "string" && after.html) };
         }
     };
+}
+
+/**
+ * Dasselbe für die Notizen an Verbindungen (`api.view.asUser(id).linkNotes`, Ninjo, 24.11.2026):
+ * Die Beschreibung einer Verbindung lesen alle, die eigene Notiz daran nur ihr Verfasser.
+ * `deps` wie bei `notesAs`, aber `link(linkId)` statt `node` und `nodesById()`, weil eine
+ * Verbindung nur sieht, wer beide Enden sieht. Gründe wie dort, `no-link` statt `no-node`.
+ */
+export function linkNotesAs(deps) {
+    return notesAs({
+        ...deps,
+        node: deps.link,
+        rule: async () => {
+            const byId = await deps.nodesById();
+            return { missing: "no-link", visible: (link, target) => canSeeLink(link, byId, target) };
+        }
+    });
 }
 
 // --- Chronik im Namen eines Spielers ---------------------------------------------------------
@@ -529,6 +548,7 @@ export function historyAs(deps) {
  * - `history` die Einträge der Chronik (roh, wie in der Einstellung)
  * - `settings` die Welteinstellungen von FANG, die Rechte bestimmen
  * - `notes` die persönlichen Notizen **dieses** Nutzers (`{ [nodeId]: { html, updated } }`)
+ * - `linkNotes` seine Notizen an Verbindungen (`{ [linkId]: { html, updated } }`)
  * - `knownZoneIds` Orte, die ein Zusatzmodul als bekannt meldet
  * - `canReadPage(pageId)` ob der Nutzer eine Rückblick-Seite lesen darf
  * - `entryVisible(entry)` ein zusätzliches Nein eines Zusatzmoduls (etwa für Quest-Einträge)
@@ -563,6 +583,15 @@ export function viewFor(data, user, options = {}) {
         const html = typeof note?.html === "string" ? note.html : "";
         if (html) notes[nodeId] = { html, updated: note.updated ?? null };
     }
+    // Nur an Verbindungen, die der Nutzer noch sieht: Wird eine geheim, bleibt die Notiz am
+    // Benutzer liegen, verrät aber nicht, dass es die Verbindung gibt.
+    const linkIds = new Set(links.map(l => l.id));
+    const linkNotes = {};
+    for (const [linkId, note] of Object.entries(data?.linkNotes ?? {})) {
+        if (!linkIds.has(linkId)) continue;
+        const html = typeof note?.html === "string" ? note.html : "";
+        if (html) linkNotes[linkId] = { html, updated: note.updated ?? null };
+    }
 
     return {
         user: { id: user?.id ?? null, name: user?.name ?? "", isGM: !!user?.isGM },
@@ -578,6 +607,7 @@ export function viewFor(data, user, options = {}) {
         today: data?.today ? clone(data.today) : null,
         zones,
         history,
-        notes
+        notes,
+        linkNotes
     };
 }

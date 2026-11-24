@@ -491,6 +491,7 @@
         "PersonalNotes": {
             "Title": "Moje poznámka",
             "Empty": "Zatím žádná poznámka. Zapiš si, co o této postavě tušíš nebo víš.",
+            "EmptyLink": "Zatím žádná poznámka. Zapiš si, co o tomto vztahu tušíš nebo víš.",
             "Write": "Napsat poznámku",
             "Edit": "Upravit poznámku",
             "EditorTitle": "Moje poznámka k postavě {name}",

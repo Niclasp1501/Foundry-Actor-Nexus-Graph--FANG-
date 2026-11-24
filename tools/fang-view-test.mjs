@@ -24,6 +24,7 @@ const dataFor = (user) => ({
     history: fixture.history,
     settings: fixture.settings,
     notes: fixture.notes[user.id] ?? {},
+    linkNotes: fixture.linkNotes?.[user.id] ?? {},
     canReadPage: (id) => (fixture.readablePages[user.id] ?? []).includes(id),
     pageContent: (id) => fixture.pages?.[id] ?? "",
     imageOf: (node) => node.img || `tokens/${node.actorId || node.id}.webp`,
@@ -106,6 +107,9 @@ ok(!viewA.history.find(e => e.id === "hSecretFaction")?.refs.some(r => r.type ==
 section("6. Notizen");
 ok(Object.keys(viewA.notes).join() === "nB", "nur eigene Notizen, nicht zu unsichtbaren Figuren");
 ok(!JSON.stringify(viewB.notes).includes("GEHEIM-22"), "B liest A's Notiz nicht");
+ok(Object.keys(viewA.linkNotes).join() === "lOpen" && viewA.linkNotes.lOpen.updated === 5, "Notiz an einer Verbindung, nur an einer sichtbaren");
+ok(!JSON.stringify(viewB.linkNotes).includes("GEHEIM-32") && viewB.linkNotes.lOpen?.html.includes("GEHEIM-34"), "an derselben Verbindung hat jeder seine eigene");
+ok(viewA.links.find(l => l.id === "lOpen")?.info === "Since the shipwreck.", "die Beschreibung der Verbindung bleibt für alle");
 
 section("7. Rechte und Urheberschaft");
 ok(JSON.stringify(viewA.rights) === JSON.stringify({ graph: true, places: false, chronicle: true, notes: true }), "Rechte nach Einstellungen");
@@ -171,6 +175,39 @@ section("8. Notizen im Namen eines Nutzers (view.asUser)");
 
     ok(v.isEmptyNote("<p><br></p>") && v.isEmptyNote("") && !v.isEmptyNote("<p>x</p>"), "leer: kein sichtbarer Text");
     ok(!v.isEmptyNote('<p><img src="a.webp"></p>') && !v.isEmptyNote("<p>@UUID[Actor.x]</p>"), "ein Bild oder ein Verweis allein ist nicht leer");
+}
+
+{
+    // Notizen an Verbindungen im Namen eines Nutzers (view.asUser.linkNotes)
+    const byId = new Map(fixture.graph.nodes.map(n => [n.id, n]));
+    const linkById = new Map(fixture.graph.links.map(l => [l.id, l]));
+    const store = {};
+    const saved = [];
+    const make = (caller, target) => v.linkNotesAs({
+        caller,
+        target: async () => target,
+        link: async (id) => linkById.get(id) ?? null,
+        nodesById: async () => byId,
+        read: async (id) => store[id] ?? null,
+        save: async (id, html) => { saved.push(id); if (v.isEmptyNote(html)) delete store[id]; else store[id] = { html, updated: 3 }; }
+    });
+    const gm = { id: "userGM", isGM: true };
+    let r = await make(gm, A).set("lOpen", "<p>Bram zahlt</p>");
+    ok(r.ok === true && store.lOpen?.html === "<p>Bram zahlt</p>", "Spielleitung schreibt A's Notiz an einer sichtbaren Verbindung");
+    r = await make(gm, A).get("lOpen");
+    ok(r.ok === true && r.html === "<p>Bram zahlt</p>" && r.updated === 3, "und liest sie zurück");
+    r = await make(gm, A).set("lToHidden", "<p>Angst</p>");
+    ok(r.ok === true, "an einer Verbindung zu einer verdeckten Figur geht, wie im Fenster");
+    r = await make(gm, A).set("lGmOnly", "<p>x</p>");
+    ok(r.ok === false && r.reason === "not-visible" && !saved.includes("lGmOnly"), "nicht an einer gmOnly-Verbindung");
+    r = await make(gm, B).set("lToGmOnly", "<p>x</p>");
+    ok(r.ok === false && r.reason === "not-visible", "nicht an einer Verbindung zu einer gmOnly-Figur");
+    r = await make(gm, A).get("gibtEsNicht");
+    ok(r.ok === false && r.reason === "no-link", "unbekannte Verbindung");
+    r = await make({ id: "userB", isGM: false }, A).set("lOpen", "<p>von B</p>");
+    ok(r.ok === false && r.reason === "not-gm", "ein Spieler schreibt nicht für einen anderen");
+    r = await make(gm, A).set("lOpen", "<p><br></p>");
+    ok(r.ok === true && r.deleted === true && !store.lOpen, "leerer Inhalt löscht sie");
 }
 
 section("9. Graph wie in FANG: Lage, Beziehungsarten, Schalter");

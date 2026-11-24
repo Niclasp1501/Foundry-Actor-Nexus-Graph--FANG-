@@ -7641,7 +7641,8 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
             newBtnInfo.addEventListener("click", () => {
                 menu.classList.add("hidden");
                 if (!this._canUseGraphAction("viewLink", link)) return;
-                this.startEdgeSpotlight(this._buildEdgeSpotlightPayload(link), { notify: false });
+                // Nur die eigene Infokarte trägt die persönliche Notiz, nie ein Spotlight für alle.
+                this.startEdgeSpotlight(this._buildEdgeSpotlightPayload(link), { notify: false, personalLink: link });
             });
         }
 
@@ -10918,6 +10919,8 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                 }
 
                 overlay.classList.remove("hidden");
+                // Wie bei einer Figur: nur in der eigenen Infokarte, ein Spotlight räumt sie weg.
+                this._renderPersonalNotes(overlay, options.personalLink ?? null, "link").catch(err => console.error("FANG | personal notes", err));
             }
         }, 1000);
 
@@ -11144,16 +11147,23 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
     // --- Persönliche Notizen -----------------------------------------------------------------
     //
     // Jeder schreibt sich an eine Figur eine eigene Notiz, etwa eine Vermutung zu einem NSC
-    // (Ninjo, 22.11.2026). Sie liegt als Flag am eigenen Benutzer: Den darf jeder Spieler selbst
+    // (Ninjo, 22.11.2026), und seit dem 24.11.2026 genauso an eine Verbindung: Deren
+    // Beschreibung gilt für alle, die eigene Notiz daran nur für den Verfasser. `kind` ist
+    // "node" oder "link"; jede Art hat ihr eigenes Flag, damit die Notizen an Figuren bleiben,
+    // wo sie waren. Sie liegt als Flag am eigenen Benutzer: Den darf jeder Spieler selbst
     // beschreiben, auch ohne Spielleitung online. FANG zeigt sie nur dem Verfasser, der
     // Spielleitung nur, wenn die Welt es erlaubt. Das ist eine Grenze der Oberfläche, keine der
     // Daten: Foundry liefert jedem Client alle Benutzer samt Flags aus (geprüft mit 14.370), wer
     // die Konsole bedient, liest sie. Ein Ort, den andere Clients nicht bekommen, gibt es in
     // Foundry nicht, auch kein Journal mit Besitz nur für den Autor.
 
-    /** Die eigene Notiz zu einer Figur, als bereinigtes HTML, oder "". */
-    _getPersonalNote(nodeId, user = game.user) {
-        const raw = user?.getFlag?.("fang", "personalNotes")?.[nodeId]?.html;
+    _personalNoteFlag(kind = "node") {
+        return kind === "link" ? "personalLinkNotes" : "personalNotes";
+    }
+
+    /** Die eigene Notiz zu einer Figur (oder Verbindung), als bereinigtes HTML, oder "". */
+    _getPersonalNote(id, user = game.user, kind = "node") {
+        const raw = user?.getFlag?.("fang", this._personalNoteFlag(kind))?.[id]?.html;
         return typeof raw === "string" ? raw : "";
     }
 
@@ -11165,19 +11175,29 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
      * Der Hook kommt auch beim Löschen, mit `deleted: true`: Wer eine Liste der Notizen zeigt,
      * muss eine gelöschte genauso verschwinden lassen, wie er eine neue zeigt.
      */
-    async _savePersonalNote(nodeId, html, user = game.user) {
-        if (!nodeId || !user) return false;
+    async _savePersonalNote(id, html, user = game.user, kind = "node") {
+        if (!id || !user) return false;
+        const flag = this._personalNoteFlag(kind);
+        // Der Hook nennt die Figur wie bisher als nodeId, eine Verbindung als linkId.
+        const about = kind === "link" ? { kind: "link", linkId: id } : { kind: "node", nodeId: id };
         const clean = foundry.utils.cleanHTML(String(html ?? "")).trim();
         if (fangView.isEmptyNote(clean)) {
-            if (this._getPersonalNote(nodeId, user)) {
-                await user.unsetFlag("fang", `personalNotes.${nodeId}`);
-                Hooks.callAll("fang.personalNoteSaved", this, { nodeId, user, deleted: true });
+            if (this._getPersonalNote(id, user, kind)) {
+                await user.unsetFlag("fang", `${flag}.${id}`);
+                Hooks.callAll("fang.personalNoteSaved", this, { ...about, user, deleted: true });
             }
             return true;
         }
-        await user.setFlag("fang", `personalNotes.${nodeId}`, { html: clean, updated: Date.now() });
-        Hooks.callAll("fang.personalNoteSaved", this, { nodeId, user, deleted: false });
+        await user.setFlag("fang", `${flag}.${id}`, { html: clean, updated: Date.now() });
+        Hooks.callAll("fang.personalNoteSaved", this, { ...about, user, deleted: false });
         return true;
+    }
+
+    /** Wie eine Verbindung im Titel des Editors heißt: ihre beiden Enden, wie der Nutzer sie kennt. */
+    _personalNoteSubjectName(subject, kind = "node") {
+        if (kind !== "link") return this._getSafeNodeName(subject);
+        const ends = [subject.source, subject.target].map(end => this._getSafeNodeName(this._resolveNodeReference(end))).join(" / ");
+        return subject.label ? `${subject.label} (${ends})` : ends;
     }
 
     _personalNotesHidden() {
@@ -11186,21 +11206,21 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         return !!this._openedRemotely || !!(monitorName && game.user.name.toLowerCase().includes(monitorName));
     }
 
-    async _renderPersonalNotes(overlay, node) {
+    async _renderPersonalNotes(overlay, node, kind = "node") {
         const content = overlay?.querySelector(".narrative-content");
         content?.querySelector(".fang-personal-notes")?.remove();
-        if (!node || !content || this._personalNotesHidden()) return;
+        if (!node?.id || !content || this._personalNotesHidden()) return;
         const t = (key, fallback) => this._localize(`FANG.PersonalNotes.${key}`, fallback);
         const esc = (value) => this._escapeHtml(String(value ?? ""));
         const TextEditor = foundry.applications.ux.TextEditor.implementation;
         const enrich = (html) => TextEditor.enrichHTML(foundry.utils.cleanHTML(html), { secrets: false });
-        const mine = this._getPersonalNote(node.id);
+        const mine = this._getPersonalNote(node.id, game.user, kind);
         let others = "";
         if (game.user.isGM && game.settings.get("fang", "personalNotesGM")) {
             const rows = [];
             for (const user of game.users) {
                 if (user.id === game.user.id) continue;
-                const note = this._getPersonalNote(node.id, user);
+                const note = this._getPersonalNote(node.id, user, kind);
                 if (note) rows.push(`<li><strong>${this._personHtml(user)}</strong><div class="fang-personal-note">${await enrich(note)}</div></li>`);
             }
             if (rows.length) others = `<h5>${esc(t("Others", "Notes of the players"))}</h5><ul class="fang-personal-others">${rows.join("")}</ul>`;
@@ -11210,24 +11230,24 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         section.setAttribute("aria-label", t("Title", "My note"));
         section.innerHTML = `
             <h4><i class="fas fa-feather-pointed" aria-hidden="true"></i> ${esc(t("Title", "My note"))}</h4>
-            ${mine ? `<div class="fang-personal-note">${await enrich(mine)}</div>` : `<p class="fang-personal-empty">${esc(t("Empty", "No note yet."))}</p>`}
+            ${mine ? `<div class="fang-personal-note">${await enrich(mine)}</div>` : `<p class="fang-personal-empty">${esc(kind === "link" ? t("EmptyLink", "No note yet.") : t("Empty", "No note yet."))}</p>`}
             <div class="fang-personal-actions">
                 <button type="button" class="fang-canvas-prompt-action fang-personal-edit"><i class="fas fa-pen" aria-hidden="true"></i> <span>${esc(mine ? t("Edit", "Edit note") : t("Write", "Write a note"))}</span></button>
             </div>
             <p class="fang-personal-hint">${esc(t(game.settings.get("fang", "personalNotesGM") ? "HintWithGm" : "Hint", "Only you see this note in FANG."))}</p>
             ${others}`;
         content.appendChild(section);
-        section.querySelector(".fang-personal-edit").addEventListener("click", () => this._editPersonalNote(node, overlay));
+        section.querySelector(".fang-personal-edit").addEventListener("click", () => this._editPersonalNote(node, overlay, kind));
     }
 
     /** Die eigene Notiz im Editor von Foundry bearbeiten: Absätze, Listen, Verweise. */
-    async _editPersonalNote(node, overlay = null) {
-        if (!node) return false;
+    async _editPersonalNote(node, overlay = null, kind = "node") {
+        if (!node?.id) return false;
         const t = (key, fallback) => this._localize(`FANG.PersonalNotes.${key}`, fallback);
         const esc = (value) => this._escapeHtml(String(value ?? ""));
         const PM = foundry.applications.elements.HTMLProseMirrorElement;
-        const current = this._getPersonalNote(node.id);
-        const name = this._getSafeNodeName(node);
+        const current = this._getPersonalNote(node.id, game.user, kind);
+        const name = this._personalNoteSubjectName(node, kind);
         const result = await foundry.applications.api.DialogV2.wait({
             window: { title: t("EditorTitle", "My note on {name}").replace("{name}", name), icon: "fas fa-feather-pointed" },
             classes: ["fang-dialog", "fang-personal-editor-dialog"],
@@ -11252,8 +11272,8 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
             rejectClose: false
         });
         if (typeof result !== "string") return false;
-        await this._savePersonalNote(node.id, result);
-        if (overlay && !overlay.classList.contains("hidden")) await this._renderPersonalNotes(overlay, node);
+        await this._savePersonalNote(node.id, result, game.user, kind);
+        if (overlay && !overlay.classList.contains("hidden")) await this._renderPersonalNotes(overlay, node, kind);
         return true;
     }
 

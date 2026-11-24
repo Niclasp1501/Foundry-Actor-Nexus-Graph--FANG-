@@ -491,6 +491,7 @@
         "PersonalNotes": {
             "Title": "Minha nota",
             "Empty": "Ainda sem nota. Anote o que você suspeita ou sabe sobre este personagem.",
+            "EmptyLink": "Ainda sem nota. Anote o que você suspeita ou sabe sobre esta relação.",
             "Write": "Escrever nota",
             "Edit": "Editar nota",
             "EditorTitle": "Minha nota sobre {name}",
