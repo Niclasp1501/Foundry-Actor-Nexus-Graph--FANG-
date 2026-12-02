@@ -523,7 +523,7 @@
             },
             "PersonalNotesGM": {
                 "Name": "O mestre lê as notas pessoais",
-                "Hint": "Os jogadores podem escrever uma nota própria sobre qualquer personagem. Desligado, o FANG a mostra só ao autor; ligado, o mestre também a vê. O FANG nunca a mostra a outros jogadores; quem usa o console do navegador ainda pode lê-la."
+                "Hint": "Os jogadores podem escrever uma nota própria sobre qualquer personagem ou relação. Desligado, o FANG a mostra só ao autor; ligado, o mestre também a vê. O FANG nunca a mostra a outros jogadores; quem usa o console do navegador ainda pode lê-la."
             },
             "PlayerChronicle": {
                 "Name": "Jogadores podem escrever na crônica",

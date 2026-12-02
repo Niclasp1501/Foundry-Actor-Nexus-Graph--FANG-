@@ -523,7 +523,7 @@
             },
             "PersonalNotesGM": {
                 "Name": "Vypravěč čte osobní poznámky hráčů",
-                "Hint": "Hráči si mohou ke každé postavě napsat vlastní poznámku. Vypnuto: FANG ji ukáže jen autorovi; zapnuto: vidí ji i vypravěč. Ostatním hráčům ji FANG nikdy neukáže; kdo ovládá konzoli prohlížeče, ji přesto přečte."
+                "Hint": "Hráči si mohou ke každé postavě a každému vztahu napsat vlastní poznámku. Vypnuto: FANG ji ukáže jen autorovi; zapnuto: vidí ji i vypravěč. Ostatním hráčům ji FANG nikdy neukáže; kdo ovládá konzoli prohlížeče, ji přesto přečte."
             },
             "PlayerChronicle": {
                 "Name": "Hráči smí psát do kroniky",

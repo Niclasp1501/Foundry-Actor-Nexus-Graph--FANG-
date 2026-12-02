@@ -3,18 +3,22 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Module versions follow the Foundry-targeted `<foundry-major>.<YYMM>.<patch>` release scheme documented in `AGENTS.md`.
 
-## [Unreleased]
+## [14.2612.1] - 2026-12-03
 
 ### Added
-- **A personal note on a connection.** A connection's description is the same for everyone; now each player can also keep their own note on it, which only they see, like the personal note on a character. It sits in the connection's info card, and add-ons reach it through `view.forUser` (`linkNotes`) and `view.asUser(userId).linkNotes`.
-- **Notes for another user, for add-ons.** `api.view.asUser(userId).notes` reads and writes a player's personal note on their behalf, for a GM-side add-on that lets players keep their notes outside Foundry. It saves exactly like FANG's own window, and only for a character in that player's view (see API.md).
-- **Chronicle entries in a player's name, for add-ons.** `api.view.asUser(userId).history.add` and `.update` write and change a player's entries, recaps included, with exactly the rights the player has in FANG: the same way as an entry from their own FANG, add-ons check it, and only their own entries can be changed.
+- **A personal note on a connection.** A connection's description is the same for everyone; now each player can also keep a note of their own on it, which only they see, like the note on a character. It sits in the connection's info card.
 - **Concealed chronicle entries.** "Keep it concealed for now" puts an entry, a recap above all, into the chronicle on its own day while only its author and the GM see it, its recap page included. The GM or the author reveals it with the eye button, and from then on everyone who reads the chronicle sees it.
-- **The whole graph in `view.forUser`.** It now also carries where the faction hubs sit, the colour and dash of the link types the player's links use, whether faction lines and the legend are shown, the look settings, the picture FANG draws for each character, today's game day and the text of a recap page the player may read, so a companion app can draw the graph as FANG does.
+- **More for add-ons and companion apps.** `api.view.asUser(userId)` reads and writes a player's personal notes and chronicle entries on their behalf, with exactly the rights the player has in FANG. `view.forUser` now carries what it takes to draw the graph as FANG does: faction hubs, link styles, pictures, today's game day, recap texts and the player's notes on connections (see API.md).
 
 ### Changed
-- **Deleting a personal note is announced too.** The hook `fang.personalNoteSaved` now also fires when a note is emptied, with `deleted: true`, so a list of notes can drop it at once.
-- **A player's entry without a date is dated today.** One that came in without any date stood as "Unscheduled"; FANG's own form always sends one.
+- **Small things around notes and entries.** Emptying a personal note now fires `fang.personalNoteSaved` with `deleted: true`, and a player's entry that arrives without a date is dated today instead of standing as "Unscheduled". The setting that lets the GM read personal notes now mentions connections too.
+
+### Premium
+- **My notes lists notes on connections too,** beside those on characters, searchable and blurred at the table like the rest.
+- **Concealed entries give no place away.** A place named in a concealed entry stays unknown to other players until the entry is revealed.
+- **Journeys an add-on writes for a player** are dated on the travellers' own clock and show in their chronicles too.
+
+FANG Premium comes with support on [Patreon](https://www.patreon.com/ninjosforge); FANG itself stays free.
 
 ## [14.2611.3] - 2026-11-23
 

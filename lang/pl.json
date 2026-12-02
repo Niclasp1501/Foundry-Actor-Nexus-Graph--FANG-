@@ -523,7 +523,7 @@
             },
             "PersonalNotesGM": {
                 "Name": "MG czyta osobiste notatki",
-                "Hint": "Gracze mogą napisać własną notatkę o każdej postaci. Wyłączone: FANG pokazuje ją tylko autorowi; włączone: widzi ją też MG. Innym graczom FANG nigdy jej nie pokazuje; kto używa konsoli przeglądarki, może ją jednak przeczytać."
+                "Hint": "Gracze mogą napisać własną notatkę o każdej postaci i każdym powiązaniu. Wyłączone: FANG pokazuje ją tylko autorowi; włączone: widzi ją też MG. Innym graczom FANG nigdy jej nie pokazuje; kto używa konsoli przeglądarki, może ją jednak przeczytać."
             },
             "PlayerChronicle": {
                 "Name": "Gracze mogą pisać w kronice",

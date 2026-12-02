@@ -523,7 +523,7 @@
             },
             "PersonalNotesGM": {
                 "Name": "GM reads players' personal notes",
-                "Hint": "Players can write a note of their own on any character. Off, FANG shows it to its author alone; on, the GM sees it too. Either way it stays out of other players' view in FANG; anyone using the browser console can still read it."
+                "Hint": "Players can write a note of their own on any character or connection. Off, FANG shows it to its author alone; on, the GM sees it too. Either way it stays out of other players' view in FANG; anyone using the browser console can still read it."
             },
             "PlayerChronicle": {
                 "Name": "Players may write chronicle entries",

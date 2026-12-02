@@ -523,7 +523,7 @@
             },
             "PersonalNotesGM": {
                 "Name": "Spelleider leest persoonlijke notities",
-                "Hint": "Spelers kunnen bij elk personage een eigen notitie schrijven. Uit toont FANG die alleen aan de schrijver, aan ook aan de spelleider. Andere spelers toont FANG die nooit; wie de browserconsole gebruikt, kan hem toch lezen."
+                "Hint": "Spelers kunnen bij elk personage en elke verbinding een eigen notitie schrijven. Uit toont FANG die alleen aan de schrijver, aan ook aan de spelleider. Andere spelers toont FANG die nooit; wie de browserconsole gebruikt, kan hem toch lezen."
             },
             "PlayerChronicle": {
                 "Name": "Spelers mogen in de kroniek schrijven",

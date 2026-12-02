@@ -523,7 +523,7 @@
             },
             "PersonalNotesGM": {
                 "Name": "El máster lee las notas personales",
-                "Hint": "Los jugadores pueden escribir una nota propia sobre cualquier personaje. Desactivado, FANG solo la muestra a su autor; activado, también al máster. A los demás jugadores FANG nunca se la muestra; quien use la consola del navegador puede leerla igualmente."
+                "Hint": "Los jugadores pueden escribir una nota propia sobre cualquier personaje o relación. Desactivado, FANG solo la muestra a su autor; activado, también al máster. A los demás jugadores FANG nunca se la muestra; quien use la consola del navegador puede leerla igualmente."
             },
             "PlayerChronicle": {
                 "Name": "Los jugadores pueden escribir en la crónica",
