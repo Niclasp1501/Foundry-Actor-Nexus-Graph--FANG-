@@ -3,10 +3,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Module versions follow the Foundry-targeted `<foundry-major>.<YYMM>.<patch>` release scheme documented in `AGENTS.md`.
 
-## [Unreleased]
+## [14.2612.2] - 2026-12-04
 
 ### Removed
-- **Eight languages, until someone checks them.** FANG no longer ships French, Spanish, Brazilian Portuguese, Italian, Polish, Russian, Czech and Dutch. They were translated with the help of an AI, and Foundry's rules for AI translations ask that every language is checked by a fluent speaker, which here is true for German and English only. Those using another language now see FANG in English. If one of them is your native language, see "Languages" in the README: after your review it comes back.
+- **Only reviewed languages ship.** FANG now comes in English and German. French, Spanish, Brazilian Portuguese, Italian, Polish, Russian, Czech and Dutch were translated with the help of an AI; Foundry's [AI policy](https://foundryvtt.com/article/ai-policy) asks that a fluent speaker checks a translation before it ships, so they moved to the branch [`translations-unreviewed`](https://github.com/Niclasp1501/Foundry-Actor-Nexus-Graph--FANG-/tree/translations-unreviewed/lang). Clients set to one of them now see FANG in English. If one is your language, check its file there and open an issue or a pull request, and it comes back.
+
+### Changed
+- **A clearer line about Patreon.** The welcome window and the README now say that the core modules are free and stay free, and that supporters on Patreon get the premium modules with their extras.
 
 ## [14.2612.1] - 2026-12-03
 
