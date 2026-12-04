@@ -9,6 +9,13 @@ const root = process.cwd();
 const langDir = path.join(root, "lang");
 const localeFiles = fs.readdirSync(langDir).filter((file) => file.endsWith(".json")).sort();
 
+// FANG wird nur in Sprachen ausgeliefert, die jemand mit fliessender Sprachkenntnis
+// geprueft hat; Foundrys Regeln fuer KI-Uebersetzungen verlangen das. Das sind
+// Deutsch und Englisch. Die acht weiteren Sprachen wurden am 04.12.2026 entfernt.
+// Eine Sprache kommt erst nach einer solchen Pruefung zurueck, und dann wird sie
+// hier bewusst eingetragen, nicht nur als Datei abgelegt.
+const EXPECTED_LOCALES = ["de", "en"];
+
 function flattenKeys(value, prefix = "") {
   if (!value || typeof value !== "object" || Array.isArray(value)) return [prefix];
   return Object.entries(value).flatMap(([key, child]) => {
@@ -40,7 +47,19 @@ if (!english) errors.push("Missing lang/en.json");
 // 11.09.2026 war er ausserhalb von en und de nur eine Warnung, weil Weblate
 // die acht uebrigen Sprachen fuellen sollte. Es kam keine einzige Uebersetzung,
 // und in der Zeit liefen 16 Luecken je Sprache auf, die niemand bemerkte.
-// Wer einen Text anlegt, legt ihn in allen zehn Dateien an.
+// Wer einen Text anlegt, legt ihn in jeder Sprachdatei an.
+{
+  const found = localeFiles.map((file) => file.slice(0, -".json".length));
+  const unexpected = found.filter((lang) => !EXPECTED_LOCALES.includes(lang));
+  const absent = EXPECTED_LOCALES.filter((lang) => !found.includes(lang));
+  if (unexpected.length) errors.push(`lang/: unexpected locales ${unexpected.join(", ")}; FANG ships only reviewed languages (${EXPECTED_LOCALES.join(", ")})`);
+  if (absent.length) errors.push(`lang/: missing locales ${absent.join(", ")}`);
+  const manifest = readJson(path.join(root, "module.json"));
+  const listed = (manifest.languages ?? []).map((entry) => entry.lang).sort();
+  if (listed.join(",") !== [...EXPECTED_LOCALES].sort().join(",")) {
+    errors.push(`module.json: languages are ${listed.join(", ")}, expected ${EXPECTED_LOCALES.join(", ")}`);
+  }
+}
 if (english) {
   const baseKeys = new Set(flattenKeys(english).filter(Boolean));
   for (const [file, json] of locales.entries()) {

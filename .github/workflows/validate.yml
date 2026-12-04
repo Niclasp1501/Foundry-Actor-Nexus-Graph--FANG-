@@ -2,7 +2,8 @@ name: Validate
 
 # Runs on every pull request and on pushes to main.
 #
-# The check says: the JSON parses, all ten locales have the same keys as
+# The check says: the JSON parses, exactly the reviewed locales (de, en) are
+# shipped and listed in module.json, both have the same keys as
 # en.json, no placeholder was lost, every script parses as an ES module and
 # every stylesheet has balanced braces. Each of these broke once before anyone
 # noticed.

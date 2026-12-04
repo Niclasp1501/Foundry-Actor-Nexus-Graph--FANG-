@@ -3,6 +3,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Module versions follow the Foundry-targeted `<foundry-major>.<YYMM>.<patch>` release scheme documented in `AGENTS.md`.
 
+## [Unreleased]
+
+### Removed
+- **Eight languages, until someone checks them.** FANG no longer ships French, Spanish, Brazilian Portuguese, Italian, Polish, Russian, Czech and Dutch. They were translated with the help of an AI, and Foundry's rules for AI translations ask that every language is checked by a fluent speaker, which here is true for German and English only. Those using another language now see FANG in English. If one of them is your native language, see "Languages" in the README: after your review it comes back.
+
 ## [14.2612.1] - 2026-12-03
 
 ### Added

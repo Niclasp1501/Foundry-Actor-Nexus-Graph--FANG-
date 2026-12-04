@@ -90,8 +90,8 @@ world setting lets you as GM read along.
 <p align="center"><em>The same graph for the GM and for a player: hidden characters stay unknown to the player.</em></p>
 
 You can save the whole graph with all positions, factions and settings to a file and load it again.
-Two themes, fantasy and cyberpunk, switch live, and FANG speaks ten languages. The first time you
-open it, it explains itself in six short points.
+Two themes, fantasy and cyberpunk, switch live, and FANG speaks English and German. The first time
+you open it, it explains itself in six short points.
 
 ### For games in the same room
 
@@ -143,6 +143,18 @@ you. If you are not online at that moment, FANG says so clearly instead of silen
 With **DiploGlass** installed, FANG takes over its factions including their icons and assigns the
 characters by their reputation there. **Ninjo's In-Person Tools** give FANG a button in the tablet
 sheet view, and **Sheet Only** users find it in that module's bar as before.
+
+### Languages
+
+FANG is available in English and German. Until December 2026 it also came in French, Spanish,
+Brazilian Portuguese, Italian, Polish, Russian, Czech and Dutch. Those translations were made with
+the help of an AI, and Foundry's rules for AI translations ask that every language is checked by
+someone who speaks it fluently. I can do that for German and English only, so the other eight are
+out for now.
+
+If one of them is your native language and you would like FANG in it, get in touch through an
+[issue](https://github.com/Niclasp1501/Foundry-Actor-Nexus-Graph--FANG-/issues) or on Discord
+(n1nj0). Once you have checked the translation, the language comes back.
 
 ### Roadmap
 
@@ -239,7 +251,7 @@ du als Spielleiter mit.
 
 Den ganzen Graphen mit allen Positionen, Fraktionen und Einstellungen kannst du als Datei sichern
 und wieder einlesen. Zwei Designs, Fantasy und Cyberpunk, lassen sich live umschalten, und FANG
-spricht zehn Sprachen. Beim ersten Öffnen erklärt es sich selbst in sechs kurzen Punkten.
+spricht Deutsch und Englisch. Beim ersten Öffnen erklärt es sich selbst in sechs kurzen Punkten.
 
 ### Für Runden vor Ort
 
@@ -296,6 +308,18 @@ tun.
 Ist **DiploGlass** installiert, übernimmt FANG dessen Fraktionen samt Symbol und ordnet die Figuren
 nach ihrem Ansehen dort zu. Mit **Ninjo's In-Person Tools** bekommt FANG einen Knopf in der
 Blattansicht der Tablets, und wer **Sheet Only** nutzt, findet ihn wie gewohnt in dessen Leiste.
+
+### Sprachen
+
+FANG gibt es auf Deutsch und Englisch. Bis Dezember 2026 lag es auch auf Französisch, Spanisch,
+brasilianischem Portugiesisch, Italienisch, Polnisch, Russisch, Tschechisch und Niederländisch bei.
+Diese Übersetzungen sind mit Hilfe einer KI entstanden, und Foundrys Regeln für KI-Übersetzungen
+verlangen, dass jede Sprache von jemandem geprüft wird, der sie fließend spricht. Das kann ich nur
+für Deutsch und Englisch, deshalb sind die anderen acht vorerst entfernt.
+
+Ist eine davon deine Muttersprache und möchtest du FANG darin haben, melde dich über ein
+[Issue](https://github.com/Niclasp1501/Foundry-Actor-Nexus-Graph--FANG-/issues) oder auf Discord
+(n1nj0). Sobald du die Übersetzung geprüft hast, kommt die Sprache zurück.
 
 ### Was als Nächstes kommt
 
