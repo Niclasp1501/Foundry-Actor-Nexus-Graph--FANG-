@@ -12,6 +12,35 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Foundry revokes the package release token when a package publishes too many
+      # versions in a short time (it happened on 04.12.2026 after three releases within
+      # a few hours on 22.11.). Stop here, before anything is published, if this tag
+      # comes less than 24 hours after the previous release or would be the third
+      # release within seven days. Setting the repository variable ALLOW_FAST_RELEASE
+      # to "true" lets a genuine hotfix through; unset it again afterwards.
+      - name: Check release spacing
+        if: ${{ vars.ALLOW_FAST_RELEASE != 'true' }}
+        shell: bash
+        run: |
+          now=$(date +%s)
+          last=0; recent=0
+          while read -r tag ts; do
+            [ "$tag" = "${GITHUB_REF_NAME}" ] && continue
+            case "$tag" in *beta*) continue ;; esac
+            [ "$ts" -gt "$last" ] && last=$ts
+            [ $((now - ts)) -lt 604800 ] && recent=$((recent + 1))
+          done < <(git for-each-ref 'refs/tags/v*' --format='%(refname:short) %(creatordate:unix)')
+          if [ $((now - last)) -lt 86400 ]; then
+            echo "::error::The previous release is less than 24 hours old. Bundle the changes into one later release."
+            exit 1
+          fi
+          if [ "$recent" -ge 2 ]; then
+            echo "::error::There were already $recent releases in the last seven days. Foundry revokes the release token for too many versions; wait or bundle."
+            exit 1
+          fi
 
       - name: Create Module Archive
         run: zip -r ./module.zip . -x ".git/*" ".github/*" "README.md" "CHANGELOG.md" "tools/*" ".gitignore" "*.md"
