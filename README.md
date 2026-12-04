@@ -146,15 +146,14 @@ sheet view, and **Sheet Only** users find it in that module's bar as before.
 
 ### Languages
 
-FANG is available in English and German. Until December 2026 it also came in French, Spanish,
-Brazilian Portuguese, Italian, Polish, Russian, Czech and Dutch. Those translations were made with
-the help of an AI, and Foundry's rules for AI translations ask that every language is checked by
-someone who speaks it fluently. I can do that for German and English only, so the other eight are
-out for now.
+FANG ships in English and German. French, Spanish, Brazilian Portuguese, Italian, Polish, Russian,
+Czech and Dutch were translated with the help of an AI. They live on the branch
+[`translations-unreviewed`](https://github.com/Niclasp1501/Foundry-Actor-Nexus-Graph--FANG-/tree/translations-unreviewed/lang), because Foundry's [AI policy](https://foundryvtt.com/article/ai-policy) (section 4.1) asks that a
+translation is checked by someone who speaks the language fluently before it ships.
 
-If one of them is your native language and you would like FANG in it, get in touch through an
-[issue](https://github.com/Niclasp1501/Foundry-Actor-Nexus-Graph--FANG-/issues) or on Discord
-(n1nj0). Once you have checked the translation, the language comes back.
+If you would like to do that for your language, check its file on that branch and get in touch
+through an [issue](https://github.com/Niclasp1501/Foundry-Actor-Nexus-Graph--FANG-/issues) or a pull request, or on Discord with n1nj0. After that, the language comes
+back.
 
 ### Roadmap
 
@@ -311,15 +310,14 @@ Blattansicht der Tablets, und wer **Sheet Only** nutzt, findet ihn wie gewohnt i
 
 ### Sprachen
 
-FANG gibt es auf Deutsch und Englisch. Bis Dezember 2026 lag es auch auf Französisch, Spanisch,
-brasilianischem Portugiesisch, Italienisch, Polnisch, Russisch, Tschechisch und Niederländisch bei.
-Diese Übersetzungen sind mit Hilfe einer KI entstanden, und Foundrys Regeln für KI-Übersetzungen
-verlangen, dass jede Sprache von jemandem geprüft wird, der sie fließend spricht. Das kann ich nur
-für Deutsch und Englisch, deshalb sind die anderen acht vorerst entfernt.
+FANG wird auf Deutsch und Englisch ausgeliefert. Französisch, Spanisch, brasilianisches
+Portugiesisch, Italienisch, Polnisch, Russisch, Tschechisch und Niederländisch sind mit Hilfe einer
+KI übersetzt. Sie liegen auf dem Zweig [`translations-unreviewed`](https://github.com/Niclasp1501/Foundry-Actor-Nexus-Graph--FANG-/tree/translations-unreviewed/lang), denn Foundrys
+[KI-Richtlinie](https://foundryvtt.com/article/ai-policy) (Abschnitt 4.1) verlangt, dass jemand, der die Sprache fließend spricht, eine
+Übersetzung prüft, bevor sie ausgeliefert wird.
 
-Ist eine davon deine Muttersprache und möchtest du FANG darin haben, melde dich über ein
-[Issue](https://github.com/Niclasp1501/Foundry-Actor-Nexus-Graph--FANG-/issues) oder auf Discord
-(n1nj0). Sobald du die Übersetzung geprüft hast, kommt die Sprache zurück.
+Möchtest du das für deine Sprache tun, prüf ihre Datei auf diesem Zweig und melde dich über ein
+[Issue](https://github.com/Niclasp1501/Foundry-Actor-Nexus-Graph--FANG-/issues) oder einen Pull Request, oder auf Discord bei n1nj0. Danach kommt die Sprache zurück.
 
 ### Was als Nächstes kommt
 
@@ -329,9 +327,9 @@ Geplante Funktionen stehen in [TODO.md](TODO.md).
 
 ## Support / Unterstützen
 
-The modules are free and stay free. If they help your group, you can support my work on [Patreon](https://www.patreon.com/ninjosforge) and get premium add-ons in return. What you get there is on the [premium page of Ninjo's Forge](https://ninjos-forge.web.app/en/premium).
+The core modules are free and stay free. On [Patreon](https://www.patreon.com/ninjosforge) you support my work and get the premium modules with great extras on top. What you get there is on the [premium page of Ninjo's Forge](https://ninjos-forge.web.app/en/premium).
 
-Die Module sind kostenlos und bleiben es. Wenn sie deiner Runde helfen, kannst du meine Arbeit auf [Patreon](https://www.patreon.com/ninjosforge) unterstützen und bekommst Premium-Erweiterungen dazu. Was es dort gibt, steht auf der [Premium-Seite der Forge](https://ninjos-forge.web.app/premium).
+Die Grundmodule sind kostenlos und bleiben es. Auf [Patreon](https://www.patreon.com/ninjosforge) unterstützt du meine Arbeit und bekommst die Premium-Module mit tollen Erweiterungen dazu. Was es dort gibt, steht auf der [Premium-Seite der Forge](https://ninjos-forge.web.app/premium).
 
 Thank you to the [Legends](https://ninjos-forge.web.app/en/legends) who support these modules on Patreon at the highest tier: **AaronShep**.
 
