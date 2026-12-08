@@ -2525,6 +2525,15 @@ body.fang-theme-cyberpunk .fang-dialog .faction-icon-preview {
     background-size: cover;
     pointer-events: none;
 }
+/* Ein Video als Bild eines Orts: sein erstes Bild, mit demselben Ausschnitt wie ein Bild. */
+.fang-zone-crop-video {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    margin: 0;
+    border: none;
+    object-fit: cover;
+}
 
 .fang-app-container .fang-zone-cropper {
     display: flex;

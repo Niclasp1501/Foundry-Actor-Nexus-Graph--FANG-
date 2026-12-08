@@ -3,6 +3,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Module versions follow the Foundry-targeted `<foundry-major>.<YYMM>.<patch>` release scheme documented in `AGENTS.md`.
 
+## [Unreleased]
+
+### Fixed
+- **A place whose picture is a video shows it.** A place can take a video as its picture, such as a moving map, but FANG drew place pictures as a background image, which stays empty for a video. The chronicle showed an empty circle for a journey there, and so did every other spot with the place picture. It now shows the first frame of the video, still and silent, cut the same way.
+
 ## [14.2612.2] - 2026-12-04
 
 ### Removed

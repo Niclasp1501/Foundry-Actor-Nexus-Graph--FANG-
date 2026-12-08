@@ -500,6 +500,13 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         const img = src ?? zone?.img;
         if (!img) return "";
         const v = this._normalizeImageView(zone?.[view]);
+        // Ein Ort kann ein Video als Bild haben, etwa eine bewegte Karte. Als CSS-Hintergrund
+        // bleibt das leer (am 09.12.2026 die Y-Straße: ein leerer Kreis in der Chronik), also
+        // steht dort das erste Bild des Videos, still und ohne Ton, mit demselben Ausschnitt.
+        if (/\.(webm|mp4|m4v|ogv|ogg|mov)(?:[?#]|$)/i.test(img)) {
+            const frame = img.includes("#") ? img : `${img}#t=0.1`;
+            return `<video class="fang-zone-crop fang-zone-crop-video" src="${this._escapeHtml(frame)}" muted playsinline preload="metadata" disablepictureinpicture aria-hidden="true" tabindex="-1" style="object-position:${v.x}% ${v.y}%; transform-origin:${v.x}% ${v.y}%; transform:scale(${v.zoom});"></video>`;
+        }
         return `<span class="fang-zone-crop" style="background-image:url('${this._escapeHtml(img)}'); background-position:${v.x}% ${v.y}%; transform-origin:${v.x}% ${v.y}%; transform:scale(${v.zoom});"></span>`;
     }
 
