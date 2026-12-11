@@ -104,9 +104,17 @@ export function projectNode(node, user, ctx = {}) {
 
 const endId = (end) => (end && typeof end === "object" ? end.id : end);
 
+/**
+ * Eine Verbindung „nur SL“ oder mit `hidden` (so setzen sie API und MCP) sieht kein Spieler.
+ * `hidden` galt bis 14.2612.3 nirgends, und die Verbindung stand mit Beschriftung im Graphen.
+ */
+export function isLinkGmOnly(link) {
+    return link?.gmOnly === true || link?.hidden === true;
+}
+
 export function canSeeLink(link, nodesById, user) {
     if (!link) return false;
-    if (!user?.isGM && link.gmOnly === true) return false;
+    if (!user?.isGM && isLinkGmOnly(link)) return false;
     return canSeeNode(nodesById.get(endId(link.source)), user) && canSeeNode(nodesById.get(endId(link.target)), user);
 }
 
@@ -162,6 +170,20 @@ export function mergeFactionChoice(nodeFactionIds, chosenIds, factionsById, user
  * eigenen Art (`Verrat`) kann schon zu viel sagen.
  */
 const REL_TYPE_OPEN = ["id", "label", "color", "dash"];
+
+/**
+ * Die Arten, die ein Spieler beim Bearbeiten einer Verbindung wählen darf: die Standardarten,
+ * die jeder kennt, die Arten auf Verbindungen, die er sieht, und die aktuelle der Verbindung.
+ * Eine eigene Art der Spielleitung („Verrat“) taucht sonst in der Auswahl auf, bevor sie
+ * irgendwo im Graphen steht.
+ */
+export function editableRelationshipTypes(types, visibleLinks, defaultIds, currentId, user) {
+    const list = asList(types).filter(t => t?.id);
+    if (user?.isGM) return list;
+    const allowed = new Set([...(defaultIds || []), ...asList(visibleLinks).map(l => l?.relationshipType).filter(Boolean)]);
+    if (currentId) allowed.add(currentId);
+    return list.filter(t => allowed.has(t.id));
+}
 
 export function projectRelationshipTypes(types, links, user) {
     const list = asList(types).filter(t => t?.id);

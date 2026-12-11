@@ -219,6 +219,7 @@
             "SaveRefusedUnloaded": "FANG did not save: this window never loaded the graph. Reopen FANG and try again.",
             "SaveNoPermission": "No permission to save the FANG Graph.",
             "WarningSelfLink": "A token cannot be connected to itself!",
+            "ActorDropNotAllowed": "You cannot add this character here.",
             "WarningNoSourceTarget": "Please select source and target.",
             "WarningNoLabel": "Please enter a label for the connection.",
             "WarningNoDeleteSelect": "Please select an element to delete.",

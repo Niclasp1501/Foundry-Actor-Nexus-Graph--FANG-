@@ -1037,7 +1037,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
 
     _canUserSeeLink(link, user = game.user) {
         if (!link) return false;
-        if (!user?.isGM && link.gmOnly === true) return false;
+        if (!user?.isGM && fangView.isLinkGmOnly(link)) return false;
         const sourceNode = this._resolveNodeReference(link.source);
         const targetNode = this._resolveNodeReference(link.target);
         return this._canUserSeeNode(sourceNode, user) && this._canUserSeeNode(targetNode, user);
@@ -2317,6 +2317,9 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     async _recordRelationshipHistory(sourceNode, targetNode, label = "") {
+        // A connection with a GM-only character is GM-only itself; an entry players read would
+        // still tell them it exists ("Unknown and X are connected").
+        if (sourceNode?.gmOnly === true || targetNode?.gmOnly === true) return false;
         const sourceName = this._getHistoryPlayerNodeName(sourceNode);
         const targetName = this._getHistoryPlayerNodeName(targetNode);
         const hasLabel = String(label || "").trim();
@@ -4642,11 +4645,41 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
      * save, summarized — never a dialog. A merge conflict prompt would be overkill at a
      * roleplaying table; knowing that it happened is enough to have a quick word.
      */
+    /**
+     * The name a conflict notice may show this user, or null to leave the element out. The
+     * merge names things by their real name; a player must not read a hidden character's,
+     * a hidden faction's or an unknown place's name in a notice.
+     */
+    _conflictNameForUser(conflict, user = game.user) {
+        if (user?.isGM) return conflict.name;
+        const kind = String(conflict.type || "").split(".")[0];
+        const id = conflict.id;
+        if (kind === "node") {
+            const node = this.graphData?.nodes?.find(n => n.id === id);
+            return node && this._canUserSeeNode(node, user) ? this._getSafeNodeName(node, user) : null;
+        }
+        if (kind === "link") {
+            const link = this.graphData?.links?.find(l => l.id === id);
+            if (!link || !this._canUserSeeLink(link, user)) return null;
+            return `${this._getSafeNodeName(this._resolveNodeReference(link.source), user)} / ${this._getSafeNodeName(this._resolveNodeReference(link.target), user)}`;
+        }
+        if (kind === "faction") {
+            const faction = (this.graphData?.factions || []).find(f => f.id === id);
+            return faction && this._isFactionVisibleToUser(this._normalizeFaction(faction), user) ? faction.name : null;
+        }
+        if (kind === "zone") {
+            const zone = (this.graphData?.zones || []).find(z => z.id === id);
+            return zone && this._zonesKnownTo(user).has(zone.id) ? this._zoneName(zone, user) : null;
+        }
+        return null;
+    }
+
     _reportMergeConflicts(conflicts) {
         if (!conflicts?.length) return;
 
-        const deleted = conflicts.filter(c => c.type.endsWith(".deleted"));
-        const edited = conflicts.filter(c => !c.type.endsWith(".deleted"));
+        const named = conflicts.map(c => ({ ...c, name: this._conflictNameForUser(c) })).filter(c => c.name);
+        const deleted = named.filter(c => c.type.endsWith(".deleted"));
+        const edited = named.filter(c => !c.type.endsWith(".deleted"));
 
         if (deleted.length) {
             const names = [...new Set(deleted.map(c => c.name))].join(", ");
@@ -5490,8 +5523,8 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
     async _promptQuickConnectLink(sourceNode, targetNode, defaultLabel = "") {
         const title = game.i18n.localize("FANG.Messages.QuickConnectLabelTitle");
         const content = game.i18n.format("FANG.Messages.QuickConnectLabelContent", {
-            source: sourceNode?.name || game.i18n.localize("FANG.Dropdowns.Unknown"),
-            target: targetNode?.name || game.i18n.localize("FANG.Dropdowns.Unknown")
+            source: this._getSafeNodeName(sourceNode),
+            target: this._getSafeNodeName(targetNode)
         });
         const placeholder = game.i18n.localize("FANG.Messages.QuickConnectLabelPlaceholder");
         const escapeHtml = foundry.utils.escapeHTML ?? ((value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -5951,15 +5984,18 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         }
 
         if (isJournalDrop) {
+            // GM notes and quest links are the GM's to set; a player's drop would also name
+            // the character it landed on.
+            if (!game.user.isGM) return;
             if (!targetNode) {
                 ui.notifications.warn(game.i18n.localize("FANG.Notify.DropOnNode"));
                 return;
             }
 
-            const title = (game.i18n.localize("FANG.Dialogs.AssignJournalTitle") || "Assign Journal to {actor}").replace("{actor}", targetNode.name);
+            const title = (game.i18n.localize("FANG.Dialogs.AssignJournalTitle") || "Assign Journal to {actor}").replace("{actor}", this._getSafeNodeName(targetNode));
             const contentString = "<p>" + (game.i18n.localize("FANG.Dialogs.AssignJournalContent") || "Select how you want to link the journal <strong>{journal}</strong> to <strong>{actor}</strong>.")
                 .replace("{journal}", droppedDoc.name)
-                .replace("{actor}", targetNode.name) + "</p>";
+                .replace("{actor}", this._getSafeNodeName(targetNode)) + "</p>";
 
             this._openDialog({
                 title: title,
@@ -5972,7 +6008,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                             targetNode.journalUuid = data.uuid;
                             targetNode._gmJournalName = droppedDoc.name;
                             await this.saveData();
-                            ui.notifications.info(game.i18n.format("FANG.Notify.GmNoteLinked", { name: targetNode.name }));
+                            ui.notifications.info(game.i18n.format("FANG.Notify.GmNoteLinked", { name: this._getSafeNodeName(targetNode) }));
                         }
                     },
                     quest: {
@@ -5990,7 +6026,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                             this.ticked();
                             await this.saveData();
                             if (droppedQuest) this._emitQuestChanged(targetNode, droppedQuest, "linked", "fang");
-                            ui.notifications.info(game.i18n.format("FANG.Notify.QuestLogLinked", { name: targetNode.name }));
+                            ui.notifications.info(game.i18n.format("FANG.Notify.QuestLogLinked", { name: this._getSafeNodeName(targetNode) }));
                         }
                     }
                 },
@@ -6018,6 +6054,14 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         // From here, we handle Actor drops
         const actor = droppedDoc;
 
+        // A player's drop of an actor that is already in the graph, but hidden or not shown
+        // to them, would move that character to the pointer or link it, and so say who it is.
+        const vorhanden = this.graphData.nodes.find(n => n.id === actor.id || n.actorId === actor.id);
+        if (!game.user.isGM && vorhanden && (!this._canUserSeeNode(vorhanden) || this._isNodeHiddenForUser(vorhanden))) {
+            ui.notifications.warn(game.i18n.localize("FANG.Messages.ActorDropNotAllowed"));
+            return;
+        }
+
         if (targetNode) {
             const openFastLinkDialog = () => {
                 if (targetNode.id === actor.id || targetNode.actorId === actor.id) {
@@ -6028,7 +6072,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                 const title = game.i18n.localize("FANG.Dialogs.FastLinkTitle");
                 const contentString = game.i18n.localize("FANG.Dialogs.FastLinkContent")
                     .replace("{source}", actor.name)
-                    .replace("{target}", targetNode.name);
+                    .replace("{target}", this._getSafeNodeName(targetNode));
                 const lblLabel = game.i18n.localize("FANG.Dialogs.LabelInput");
                 const lblDir = game.i18n.localize("FANG.Dialogs.DirectionalInput");
                 const btnConn = game.i18n.localize("FANG.Dialogs.BtnConnect");
@@ -6133,7 +6177,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
             if (targetNode.isPlaceholder && targetNode.placeholderType !== "item" && game.user.isGM && !actorAlreadyOnCanvas) {
                 const title = game.i18n.localize("FANG.Placeholder.DropTitle") || "Actor dropped on placeholder";
                 const content = (game.i18n.localize("FANG.Placeholder.DropContent") || "Do you want to replace <strong>{target}</strong> with <strong>{actor}</strong>, or create a relationship?")
-                    .replace("{target}", targetNode.name)
+                    .replace("{target}", this._getSafeNodeName(targetNode))
                     .replace("{actor}", actor.name);
                 this._openDialog({
                     title,
@@ -6290,7 +6334,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         let clickedNode = null;
         let minD2 = threshold * threshold;
 
-        for (let node of this.graphData.nodes) {
+        for (let node of this._getVisibleNodesForUser()) {
             const dx = x - node.x;
             const dy = y - node.y;
             const d2 = dx * dx + dy * dy;
@@ -6372,6 +6416,9 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         const clickedNode = this._findNodeAtCanvasPoint(pos.x, pos.y);
 
         if (clickedNode) {
+            // A hidden character's sheet would show who it really is, and a permission error
+            // that there is a real actor behind it.
+            if (this._isNodeHiddenForUser(clickedNode)) return;
             const actor = this._getNodeActor(clickedNode);
             if (actor) {
                 actor.sheet.render(true);
@@ -6406,6 +6453,9 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
     _showContextMenu(node, mouseX, mouseY) {
         const menu = this.element.querySelector("#fang-context-menu");
         if (!menu) return;
+        // Whatever found the node, a menu for one the user may not see would say that
+        // something lies there, and offer to delete it.
+        if (!this._canUserSeeNode(node)) return;
 
         menu.style.left = `${mouseX}px`;
         menu.style.top = `${mouseY}px`;
@@ -6614,15 +6664,15 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         return doc.name || "Quest Journal";
     }
 
-    _getJournalDocumentTextContent(doc) {
+    _getJournalDocumentTextContent(doc, isOpen = () => true) {
         if (!doc) return "";
 
         if (doc.documentName === "JournalEntryPage") {
-            if (doc.type === "text" && doc.text?.content) return doc.text.content;
+            if (doc.type === "text" && doc.text?.content && isOpen(doc)) return doc.text.content;
             return "";
         }
 
-        const page = doc.pages?.contents?.find(p => p.type === "text" && p.text?.content);
+        const page = doc.pages?.contents?.find(p => p.type === "text" && p.text?.content && isOpen(p));
         if (page?.text?.content) return page.text.content;
 
         // Legacy Journal compatibility
@@ -6936,7 +6986,8 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                 return;
             }
             const newPage = await JournalEntryPage.create({
-                name: "Lore: " + (node.name || "Unknown"),
+                // Players see the page in the journal, so its name is the one they know.
+                name: "Lore: " + ((node.hidden || node.gmOnly) ? (node.displayName || game.i18n.localize("FANG.Dropdowns.Unknown")) : (node.name || "Unknown")),
                 type: "text",
                 text: { content: node.lore ? "<p>" + node.lore.replace(/\n/g, "<br>") + "</p>" : "" },
                 ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER }
@@ -6957,7 +7008,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                 <section class="fang-editor-section">
                     <h3><i class="fas fa-user-secret"></i> ${localize("FANG.ActorEditor.PlayerView", "Player View")}</h3>
                     <label>${localize("FANG.Dialogs.IdentityAlias", "Alias")}</label>
-                    <input type="text" id="fang-safe-alias" value="${escapeHtml(safeName)}" placeholder="???">
+                    <input type="text" id="fang-safe-alias" value="${escapeHtml(safeName)}" readonly aria-readonly="true">
                 </section>
                 <section class="fang-editor-section">
                     <h3><i class="fas fa-tags"></i> ${localize("FANG.ActorEditor.Conditions", "Conditions")}</h3>
@@ -6979,12 +7030,12 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                         icon: '<i class="fas fa-save"></i>',
                         label: localize("FANG.Dialogs.BtnSave", "Save"),
                         callback: async (html) => {
-                            const alias = html.find("#fang-safe-alias").val().trim();
                             const newConditions = [];
                             html.find("[data-condition]").each((_, el) => {
                                 if (el.checked) newConditions.push(el.dataset.condition);
                             });
-                            node.displayName = alias || "";
+                            // The alias is the GM's choice of what players call a hidden
+                            // character; a player only reads it here.
                             node.playerNotes = html.find("#fang-safe-player-notes").val().trim();
                             node.conditions = newConditions;
                             this.ticked();
@@ -7471,7 +7522,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         let clickedNode = null;
         let minD2 = s2;
 
-        for (let node of this.graphData.nodes) {
+        for (let node of this._getVisibleNodesForUser()) {
             const dx = x - node.x;
             const dy = y - node.y;
             const d2 = dx * dx + dy * dy;
@@ -7491,6 +7542,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         let minLDist = 15 / this.transform.k; // Threshold scaled by zoom
 
         this.graphData.links.forEach((link, idx) => {
+            if (!this._canUserSeeLink(link)) return;
             const s = link.source;
             const t = link.target;
             if (!s || !t || s.x === undefined || t.x === undefined) return;
@@ -7579,7 +7631,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         let hoveredNode = null;
         let minNDist = 30; // Same radius as click
 
-        for (const node of this.graphData.nodes) {
+        for (const node of this._getVisibleNodesForUser()) {
             const dx = x - node.x;
             const dy = y - node.y;
             const dist = Math.sqrt(dx * dx + dy * dy);
@@ -7610,7 +7662,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         if (!menu) return;
 
         const link = this.graphData.links[linkIndex];
-        if (!link) return;
+        if (!link || !this._canUserSeeLink(link)) return;
 
         // Position menu at cursor; final clamping happens after visibility/actions are set.
         menu.style.left = `${mouseX}px`;
@@ -7745,8 +7797,9 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         const lblInfo = this._localize("FANG.Dialogs.InfoInput", "Notes");
         const lblDirectional = this._localize("FANG.Dialogs.DirectionalInput", "Directional (arrow)");
         const lblReverseDirection = this._localize("FANG.Dialogs.ReverseDirectionInput", "Reverse direction");
-        const relationshipOptions = (this.graphData.relationshipTypes || this._getDefaultRelationshipTypes())
-            .map(t => this._normalizeRelationshipType(t))
+        const alleArten = (this.graphData.relationshipTypes || this._getDefaultRelationshipTypes()).map(t => this._normalizeRelationshipType(t));
+        const relationshipOptions = fangView.editableRelationshipTypes(alleArten, this._getVisibleLinksForUser(),
+            this._getDefaultRelationshipTypes().map(t => t.id), link.relationshipType, game.user)
             .map(t => `<option value="${this._escapeHtml(t.id)}" ${link.relationshipType === t.id ? "selected" : ""}>${this._escapeHtml(t.label)}</option>`)
             .join("");
 
@@ -7770,10 +7823,10 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                         ${relationshipOptions}
                     </select>
                 </div>
-                <div class="form-group" style="display: flex; align-items: center; justify-content: space-between; margin-top: 8px;">
+                ${game.user.isGM ? `<div class="form-group" style="display: flex; align-items: center; justify-content: space-between; margin-top: 8px;">
                     <label for="fang-edit-link-gm-only" style="cursor: pointer;">${this._escapeHtml(this._localize("FANG.Dialogs.IdentityGMOnly", "GM only - hide completely"))}</label>
                     <input type="checkbox" id="fang-edit-link-gm-only" ${link.gmOnly ? "checked" : ""} style="width: auto; margin: 0; cursor: pointer;">
-                </div>
+                </div>` : ""}
                 <div class="form-group" style="display: flex; align-items: center; justify-content: space-between; margin-top: 10px;">
                     <label for="fang-edit-link-directional" style="cursor: pointer;">${this._escapeHtml(lblDirectional)}</label>
                     <input type="checkbox" id="fang-edit-link-directional" ${link.directional ? "checked" : ""} style="width: auto; margin: 0; cursor: pointer;">
@@ -7795,7 +7848,8 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                         if (newLabel) link.label = newLabel;
                         link.info = newInfo !== "" ? newInfo : null;
                         link.relationshipType = html.find("#fang-edit-link-type").val() || "";
-                        link.gmOnly = html.find("#fang-edit-link-gm-only").is(":checked");
+                        // Only the GM decides what is hidden; a player's save keeps it as it was.
+                        if (game.user.isGM) link.gmOnly = html.find("#fang-edit-link-gm-only").is(":checked");
                         link.directional = reverseDirection ? true : newDirectional;
                         if (reverseDirection) {
                             const oldSource = link.source;
@@ -7968,7 +8022,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         let clickedNode = null;
         let minNDist = 30; // Radius selection threshold
 
-        for (const node of this.graphData.nodes) {
+        for (const node of this._getVisibleNodesForUser()) {
             const dx = x - node.x;
             const dy = y - node.y;
             const dist = Math.sqrt(dx * dx + dy * dy);
@@ -7992,6 +8046,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         let minLDist = 15 / this.transform.k; // Threshold scaled by zoom
 
         this.graphData.links.forEach((link, idx) => {
+            if (!this._canUserSeeLink(link)) return;
             const s = link.source;
             const t = link.target;
             if (!s || !t || s.x === undefined || t.x === undefined) return;
@@ -9668,7 +9723,10 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                 this.context.filter = filters.join(" ");
             }
 
-            if (node.imgElement && node.imgElement.complete && node.imgElement.naturalWidth !== 0) {
+            // A hidden character's real portrait stays off a player's canvas: blurred and darkened
+            // it still shows hair, colours and outline. The dark overlay and the unknown icon below
+            // are drawn instead.
+            if (!isHidden && node.imgElement && node.imgElement.complete && node.imgElement.naturalWidth !== 0) {
                 // Clip the portrait to a circle. Everything drawn around a token is round —
                 // the centre aura, the search ring, the faction ring, the hidden overlay —
                 // but portraits are whatever the actor happens to use, and a square one
@@ -10072,7 +10130,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         let y = this.transform.invertY(event.y);
 
         // 1. Check if we clicked a node
-        for (let node of this.graphData.nodes) {
+        for (let node of this._getVisibleNodesForUser()) {
             let dx = x - node.x;
             let dy = y - node.y;
             let d2 = dx * dx + dy * dy;
@@ -10345,7 +10403,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         let hoveredNode = null;
         let minD2 = s2;
 
-        for (let node of this.graphData.nodes) {
+        for (let node of this._getVisibleNodesForUser()) {
             const dx = x - node.x;
             const dy = y - node.y;
             const d2 = dx * dx + dy * dy;
@@ -10403,6 +10461,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                 if (this._linkCounts) {
                     for (let idx = 0; idx < this.graphData.links.length; idx++) {
                         const link = this.graphData.links[idx];
+                        if (!this._canUserSeeLink(link)) continue;
                         const s = link.source;
                         const t = link.target;
                         if (!s || !t || s.x === undefined || t.x === undefined) continue;
@@ -10548,6 +10607,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
             if (this._linkCounts) {
                 for (let idx = 0; idx < this.graphData.links.length; idx++) {
                     const link = this.graphData.links[idx];
+                    if (!this._canUserSeeLink(link)) continue;
                     const s = link.source;
                     const t = link.target;
                     if (!s || !t || s.x === undefined || t.x === undefined) continue;
@@ -10612,6 +10672,8 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
      */
     _onExportGraph(event) {
         if (event) event.preventDefault();
+        // The export holds everything, secrets included: the GM's alone, whoever calls it.
+        if (!game.user.isGM) return;
         if (!this._canEditGraph(false, true)) return;
 
         // Prepare data (full state including factions and settings)
@@ -11310,12 +11372,27 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
-    async _getQuestSpotlightPayload(questUuid) {
+    async _getQuestSpotlightPayload(questUuid, { broadcast = false } = {}) {
         const doc = await this._resolveJournalDocument(questUuid);
         if (!doc) return null;
 
         const title = this._getJournalDocumentTitle(doc);
-        let content = this._getJournalDocumentTextContent(doc);
+        // Only a page the reader may open, and for everyone at once only one every player may
+        // open. Secret sections stay out either way: the spotlight is shown at the table.
+        const OBSERVER = CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER;
+        const openToPlayers = (page) => {
+            const own = page.ownership?.default ?? -1;
+            const effective = own === -1 ? (page.parent?.ownership?.default ?? 0) : own;
+            return effective >= OBSERVER;
+        };
+        const isOpen = (page) => (broadcast || !game.user.isGM)
+            ? page.testUserPermission(game.user, "OBSERVER") && (!broadcast || openToPlayers(page))
+            : true;
+        let content = this._getJournalDocumentTextContent(doc, isOpen);
+        if (content) {
+            const editor = foundry.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
+            content = await editor.enrichHTML(content, { secrets: false, documents: true, links: true, rolls: false });
+        }
 
         if (!content) content = "...";
 
@@ -11328,7 +11405,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
 
     async _onQuestSpotlight(questUuid, { broadcast = true } = {}) {
         try {
-            const payload = await this._getQuestSpotlightPayload(questUuid);
+            const payload = await this._getQuestSpotlightPayload(questUuid, { broadcast });
             if (!payload) return;
 
             if (broadcast) {

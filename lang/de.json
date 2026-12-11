@@ -219,6 +219,7 @@
             "SaveRefusedUnloaded": "FANG hat nicht gespeichert: Dieses Fenster hat den Graphen nie geladen. Öffne FANG neu und versuche es noch einmal.",
             "SaveNoPermission": "Keine Berechtigung zum Speichern des FANG Graphen.",
             "WarningSelfLink": "Ein Token kann nicht mit sich selbst verbunden werden!",
+            "ActorDropNotAllowed": "Diese Figur kannst du hier nicht hinzufügen.",
             "WarningNoSourceTarget": "Bitte Quelle und Ziel auswählen.",
             "WarningNoLabel": "Bitte gib ein Label für die Verbindung ein.",
             "WarningNoDeleteSelect": "Bitte wähle ein Element zum Löschen aus.",

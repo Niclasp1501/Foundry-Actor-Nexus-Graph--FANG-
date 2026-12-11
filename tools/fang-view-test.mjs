@@ -394,5 +394,23 @@ section("Bearbeitungsdialog: verdeckte Fraktionen bleiben verdeckt und unveränd
     ok(JSON.stringify(v.mergeFactionChoice(["fWeg", "fHafen"], ["fHafen"], fraktionen, spieler)) === '["fHafen"]', "eine gelöschte Fraktion fällt weg wie bisher");
 }
 
+// --- Verborgene Verbindungen und Beziehungsarten (Prüfung vom 11.12.2026) ---
+section("Verbindungen mit hidden und die Arten im Bearbeitungsdialog");
+{
+    const spieler = { id: "uP", isGM: false };
+    const sl = { id: "uGM", isGM: true };
+    const knoten = new Map([["a", { id: "a" }], ["b", { id: "b" }]]);
+    ok(!v.canSeeLink({ source: "a", target: "b", hidden: true }, knoten, spieler), "eine Verbindung mit hidden sieht kein Spieler");
+    ok(v.canSeeLink({ source: "a", target: "b", hidden: true }, knoten, sl), "die Spielleitung sieht sie");
+    ok(v.projectLink({ source: "a", target: "b", hidden: true, label: "GEHEIM-L" }, knoten, spieler) === null, "auch view.forUser lässt sie weg");
+    ok(v.isLinkGmOnly({ gmOnly: true }) && v.isLinkGmOnly({ hidden: true }) && !v.isLinkGmOnly({}), "gmOnly und hidden zählen beide als nur SL");
+    const arten = [{ id: "ally", label: "Verbündet" }, { id: "verrat", label: "Verrat" }, { id: "schuld", label: "Schuld" }];
+    const ids = (liste) => liste.map(t => t.id).join();
+    ok(ids(v.editableRelationshipTypes(arten, [], ["ally"], "", spieler)) === "ally", "ein Spieler wählt aus den Standardarten");
+    ok(ids(v.editableRelationshipTypes(arten, [{ relationshipType: "schuld" }], ["ally"], "", spieler)) === "ally,schuld", "dazu Arten, die er an sichtbaren Verbindungen schon sieht");
+    ok(ids(v.editableRelationshipTypes(arten, [], ["ally"], "verrat", spieler)) === "ally,verrat", "und die aktuelle der Verbindung");
+    ok(ids(v.editableRelationshipTypes(arten, [], ["ally"], "", sl)) === "ally,verrat,schuld", "die Spielleitung wählt aus allen");
+}
+
 console.log(`\n${failed ? "=== FEHLER ===" : "=== ALLE TESTS BESTANDEN ==="}  (${passed} ok, ${failed} fail)`);
 process.exit(failed ? 1 : 0);
