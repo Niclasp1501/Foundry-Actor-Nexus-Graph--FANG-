@@ -5,9 +5,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [14.2612.4] - 2026-12-12
+
 ### Fixed
 - **Hidden things stay hidden from players who may edit.** A check of everything a player with edit rights can reach found several ways to what the GM hid. A right click, double click, drag or hover on the empty spot where a GM-only character or connection lies no longer finds it, so there is no menu to edit or delete it. Dialogs name a hidden character by its alias, never by its real name, and players can no longer change that alias. Connections marked hidden through the API stay off the players' graph, a player chooses only from relationship types they already know, and the GM-only switch of a connection is the GM's. The quest spotlight leaves out secret sections and pages players may not read, the real portrait of a hidden character is no longer drawn blurred, and notices about conflicting saves name only what the player can see.
 - **A player's change saves while the GM has FANG open.** Several handlers still called a function removed in August, which stopped a player's change on the GM's side before it was saved and passed on.
+
+### Premium
+- **FANG Premium 14.2612.3 closes the same gaps** in places, quests and the note on who is editing: hidden scenes, characters, rewards and changes stay with the GM.
+
+FANG Premium comes with a membership on [Patreon](https://www.patreon.com/ninjosforge).
 
 ## [14.2612.3] - 2026-12-11
 
