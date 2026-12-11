@@ -975,7 +975,6 @@ Hooks.once("init", () => {
         await fangApp.loadData();
         if (fangApp.rendered) {
           fangApp.initSimulation();
-          fangApp._populateActors();
         }
       } catch (err) {
         console.error("FANG | DiploGlass one-way sync init failed", err);
@@ -1169,7 +1168,6 @@ Hooks.once("ready", async () => {
       await fangApp.loadData();
       if (fangApp.rendered) {
         fangApp.initSimulation();
-        fangApp._populateActors();
       }
     } catch (err) {
       console.error("FANG | DiploGlass startup sync failed", err);
@@ -1211,7 +1209,6 @@ Hooks.once("ready", async () => {
           // dropping them the way a plain loadData() did. A follower glides to the new
           // positions instead of jumping.
           await fangApp.refreshAndGlide();
-          fangApp._populateActors();
         }, 100);
         // Not while a node is on the pointer: the rebuild would take it away. The drop
         // runs whatever waited here.
@@ -1289,7 +1286,6 @@ Hooks.once("ready", async () => {
         if (fangApp.rendered && !fangApp._isDragging) {
           fangApp.initSimulation();
           fangApp.simulation.alpha(0.05).restart();
-          fangApp._populateActors();
         }
         // Broadcast the result. Without it the graph landed in the journal but nobody else
         // was told, so everyone kept the state they had until they reopened the window --
@@ -1518,7 +1514,6 @@ Hooks.once("ready", async () => {
       await fangApp.loadData();
       if (fangApp.rendered) {
         fangApp.initSimulation();
-        fangApp._populateActors();
       }
     } catch (err) {
       console.error("FANG | DiploGlass updateSetting sync failed", err);
