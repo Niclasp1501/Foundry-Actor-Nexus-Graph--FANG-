@@ -133,6 +133,30 @@ export function projectFaction(faction, user) {
 }
 
 /**
+ * Was der Bearbeitungsdialog einer Figur anbieten darf: nur Fraktionen, die der Nutzer sehen
+ * darf, auch wenn die Figur in einer verdeckten Mitglied ist. Eine verdeckte Fraktion im
+ * Dialog verrät sonst genau das, was die Spielleitung verborgen hat.
+ */
+export function editableFactionIds(nodeFactionIds, factionsById, user) {
+    return (nodeFactionIds || []).filter(id => canSeeFaction(factionsById.get(id), user));
+}
+
+/**
+ * Die Fraktionen nach dem Speichern: die gewählten sichtbaren, dazu jede verdeckte, die der
+ * Nutzer nie gesehen hat, unverändert. War die Hauptfraktion (die erste) verdeckt, bleibt sie
+ * vorn, sonst verschöbe ein Speichern des Spielers die Gruppierung der Spielleitung.
+ */
+export function mergeFactionChoice(nodeFactionIds, chosenIds, factionsById, user) {
+    const original = nodeFactionIds || [];
+    const chosen = (chosenIds || []).filter(id => canSeeFaction(factionsById.get(id), user));
+    // Eine Fraktion, die es nicht mehr gibt, gilt nicht als verdeckt: Sie fällt weg wie bisher.
+    const hidden = original.filter(id => factionsById.has(id) && !canSeeFaction(factionsById.get(id), user));
+    const primaryHidden = hidden.includes(original[0]);
+    const result = primaryHidden ? [original[0], ...chosen, ...hidden.slice(1)] : [...chosen, ...hidden];
+    return [...new Set(result)];
+}
+
+/**
  * Die Beziehungsarten, mit denen der Graph Verbindungen zeichnet (Farbe, Strichmuster).
  * Ein Spieler bekommt nur die Arten, die eine Verbindung in seiner Sicht trägt: Der Name einer
  * eigenen Art (`Verrat`) kann schon zu viel sagen.

@@ -370,5 +370,29 @@ section("12. Bild, Rückblick-Seite, heute, Darstellung");
     ok(v.projectLink({ id: "l", source: "nA", target: "nB", itemRel: "owns" }, new Map(fixture.graph.nodes.map(n => [n.id, n])), A)?.itemRel === "owns", "Besitz an einer Verbindung");
 }
 
+// --- Bearbeitungsdialog: verdeckte Fraktionen ---
+section("Bearbeitungsdialog: verdeckte Fraktionen bleiben verdeckt und unverändert");
+{
+    const spieler = { id: "uP", isGM: false };
+    const sl = { id: "uGM", isGM: true };
+    const fraktionen = new Map([
+        ["fBru", { id: "fBru", name: "GEHEIM-Bruderschaft", playerVisible: false }],
+        ["fThay", { id: "fThay", name: "GEHEIM-Thay", playerVisible: false }],
+        ["fHafen", { id: "fHafen", name: "Hafenwache", playerVisible: true }],
+        ["fGilde", { id: "fGilde", name: "Gilde", playerVisible: true }]
+    ]);
+    ok(v.editableFactionIds(["fBru"], fraktionen, spieler).length === 0, "eine Figur nur in einer verdeckten Fraktion: dem Spieler wird keine angeboten");
+    ok(JSON.stringify(v.editableFactionIds(["fBru", "fHafen"], fraktionen, spieler)) === '["fHafen"]', "gemischt: nur die sichtbare");
+    ok(JSON.stringify(v.editableFactionIds(["fBru", "fHafen"], fraktionen, sl)) === '["fBru","fHafen"]', "die Spielleitung sieht alle");
+    ok(JSON.stringify(v.mergeFactionChoice(["fBru"], [], fraktionen, spieler)) === '["fBru"]', "Speichern ohne Wahl: die verdeckte Hauptfraktion bleibt");
+    ok(JSON.stringify(v.mergeFactionChoice(["fBru"], ["fHafen"], fraktionen, spieler)) === '["fBru","fHafen"]', "eine sichtbare dazu: die verdeckte bleibt Hauptfraktion");
+    ok(JSON.stringify(v.mergeFactionChoice(["fBru", "fHafen", "fThay"], ["fGilde", "fHafen"], fraktionen, spieler)) === '["fBru","fGilde","fHafen","fThay"]', "verdeckte Hauptfraktion vorn, weitere verdeckte hinten");
+    ok(JSON.stringify(v.mergeFactionChoice(["fHafen", "fBru"], ["fGilde", "fHafen"], fraktionen, spieler)) === '["fGilde","fHafen","fBru"]', "sichtbare Hauptfraktion: der Stern des Spielers zählt");
+    ok(JSON.stringify(v.mergeFactionChoice(["fHafen", "fBru"], [], fraktionen, spieler)) === '["fBru"]', "der Spieler nimmt die sichtbare heraus, die verdeckte bleibt");
+    ok(JSON.stringify(v.mergeFactionChoice(["fBru"], ["fThay"], fraktionen, spieler)) === '["fBru"]', "eine verdeckte, die nie angeboten wurde, kann der Spieler nicht dazuwählen");
+    ok(JSON.stringify(v.mergeFactionChoice(["fBru", "fHafen"], ["fHafen"], fraktionen, sl)) === '["fHafen"]', "die Spielleitung darf auch eine verdeckte abwählen");
+    ok(JSON.stringify(v.mergeFactionChoice(["fWeg", "fHafen"], ["fHafen"], fraktionen, spieler)) === '["fHafen"]', "eine gelöschte Fraktion fällt weg wie bisher");
+}
+
 console.log(`\n${failed ? "=== FEHLER ===" : "=== ALLE TESTS BESTANDEN ==="}  (${passed} ok, ${failed} fail)`);
 process.exit(failed ? 1 : 0);

@@ -7008,13 +7008,16 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
 
         // A copy, edited by the checkboxes and the star while the dialog is open, so nothing
         // is written to the node until Save.
+        // Only factions the user may see, even where the node belongs to a hidden one: listing
+        // it here would tell a player exactly what the GM concealed.
         const nodeFactionIds = this._getNodeFactionIds(node);
-        const factionOptions = (this.graphData.factions || [])
-            .map(f => this._normalizeFaction(f))
-            .filter(f => this._isFactionVisibleToCurrentUser(f) || nodeFactionIds.includes(f.id))
+        const factionsById = new Map((this.graphData.factions || []).map(f => this._normalizeFaction(f)).map(f => [f.id, f]));
+        const offeneFraktionen = fangView.editableFactionIds(nodeFactionIds, factionsById, game.user);
+        const factionOptions = Array.from(factionsById.values())
+            .filter(f => this._isFactionVisibleToCurrentUser(f))
             .map(f => {
-                const dabei = nodeFactionIds.includes(f.id);
-                const istPrimaer = nodeFactionIds[0] === f.id;
+                const dabei = offeneFraktionen.includes(f.id);
+                const istPrimaer = offeneFraktionen[0] === f.id;
                 return `<li class="fang-faction-pick${dabei ? " is-on" : ""}" data-faction-id="${escapeHtml(f.id)}">
                     <label class="fang-editor-check">
                         <input type="checkbox" class="fang-faction-check" ${dabei ? "checked" : ""}>
@@ -7068,8 +7071,8 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                     <input type="text" id="fang-profile-name" value="${escapeHtml(node.name || "")}">
                     <label>${localize("FANG.Dialogs.RoleInput", "Role")}</label>
                     <input type="text" id="fang-profile-role" value="${escapeHtml(node.role || "")}">
-                    <label>${localize("FANG.Dialogs.FactionInput", "Faction")}</label>
-                    <ul id="fang-profile-factions" class="fang-faction-picks">${factionOptions}</ul>
+                    ${factionOptions ? `<label>${localize("FANG.Dialogs.FactionInput", "Faction")}</label>
+                    <ul id="fang-profile-factions" class="fang-faction-picks">${factionOptions}</ul>` : ""}
                     ${factionOptions ? `<p class="fang-hint">${localize("FANG.Dialogs.FactionMultiHint", "A character can belong to several factions. The starred one decides where they sit while grouping is on.")}</p>` : ""}
                     <label>${node.placeholderType === "item" ? localize("FANG.Zones.ItemLiesIn", "Lies in") : localize("FANG.Zones.Zone", "Place")}</label>
                     <div id="fang-profile-zone-picker"></div>
@@ -7129,7 +7132,7 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
 
         // The list the dialog works on. Order carries the meaning: the first entry is the
         // primary faction, so the star does not need a field of its own.
-        let gewaehlteFraktionen = [...nodeFactionIds];
+        let gewaehlteFraktionen = [...offeneFraktionen];
 
         await this._openPanelEditor({
             title: localize("FANG.ActorEditor.Title", "Edit Actor"),
@@ -7147,13 +7150,11 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                         const newName = html.find("#fang-profile-name").val().trim();
                         const newRole = html.find("#fang-profile-role").val().trim();
                         // Factions that the current user cannot see were never offered, so they
-                        // must survive untouched - a player editing a node may not quietly drop
-                        // a GM-only membership just by pressing Save.
-                        const unsichtbare = this._getNodeFactionIds(node).filter(id => {
-                            const f = (this.graphData.factions || []).map(x => this._normalizeFaction(x)).find(x => x.id === id);
-                            return f && !this._isFactionVisibleToCurrentUser(f);
-                        });
-                        const newFactionIds = [...gewaehlteFraktionen, ...unsichtbare.filter(id => !gewaehlteFraktionen.includes(id))];
+                        // survive untouched, a hidden primary one in first place: a player
+                        // pressing Save may neither drop a GM-only membership nor move the
+                        // GM's grouping.
+                        const aktuelleFraktionen = new Map((this.graphData.factions || []).map(x => this._normalizeFaction(x)).map(x => [x.id, x]));
+                        const newFactionIds = fangView.mergeFactionChoice(this._getNodeFactionIds(node), gewaehlteFraktionen, aktuelleFraktionen, game.user);
                         const newZoneId = this._profileZonePicker?.value ?? node.zoneId;
                         const newAlias = isGM ? html.find("#fang-profile-alias").val().trim() : node.displayName;
                         const newLore = html.find("#fang-profile-lore").val().trim();

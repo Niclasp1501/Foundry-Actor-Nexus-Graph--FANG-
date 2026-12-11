@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 - **A place whose picture is a video shows it.** A place can take a video as its picture, such as a moving map, but FANG drew place pictures as a background image, which stays empty for a video. The chronicle showed an empty circle for a journey there, and so did every other spot with the place picture. It now shows the first frame of the video, still and silent, cut the same way.
+- **A hidden faction stays hidden in the editor.** A player who may edit the graph and opened a character belonging to a faction hidden from players saw that faction in the editor, ticked. The editor now offers a player only the factions they can see, and saving keeps the hidden ones as they were, a hidden primary faction in first place.
 
 ## [14.2612.2] - 2026-12-04
 
