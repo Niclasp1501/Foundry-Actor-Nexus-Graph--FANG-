@@ -3073,7 +3073,14 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                                 <div class="fang-history-actions">
                                     ${entry.recapPageId || (canEdit && entry.kind === "flashback") ? `<button type="button" class="fang-icon-btn fang-history-recap" title="${this._escapeHtml(entry.recapPageId ? this._localize("FANG.History.RecapOpen", "Open recap") : this._localize("FANG.History.RecapCreate", "Write recap"))}"><i class="fas fa-book-open"></i></button>` : ""}
                                     ${focusRef ? `<button type="button" class="fang-icon-btn fang-history-focus" data-node-id="${this._escapeHtml(focusRef.id)}" title="${this._escapeHtml(this._localize("FANG.History.Focus", "Focus"))}"><i class="fas fa-crosshairs"></i></button>` : ""}
-                                    ${entry.concealed && (game.user?.isGM || fangView.playerMayEditEntry(entry, game.user?.id)) ? `<button type="button" class="fang-icon-btn fang-history-reveal" title="${this._escapeHtml(this._localize("FANG.History.Reveal", "Reveal"))}" aria-label="${this._escapeHtml(this._localize("FANG.History.Reveal", "Reveal"))}"><i class="fas fa-eye" aria-hidden="true"></i></button>` : ""}
+                                    ${((game.user?.isGM && (entry.concealed || entry.visibility === "players")) || fangView.playerMayEditEntry(entry, game.user?.id)) ? (() => {
+                                        // Verdecken und Aufdecken direkt in der Liste, für jede Kategorie: Ein Spieler
+                                        // fand den Haken nur im Formular nicht und hielt es für eine Sache des Rückblicks.
+                                        const label = this._escapeHtml(entry.concealed
+                                            ? this._localize("FANG.History.Reveal", "Reveal")
+                                            : this._localize("FANG.History.Conceal", "Conceal"));
+                                        return `<button type="button" class="fang-icon-btn fang-history-conceal-toggle" data-concealed="${entry.concealed ? "1" : "0"}" title="${label}" aria-label="${label}" aria-pressed="${entry.concealed ? "true" : "false"}"><i class="fas ${entry.concealed ? "fa-eye" : "fa-eye-slash"}" aria-hidden="true"></i></button>`;
+                                    })() : ""}
                                     ${canEdit ? `<button type="button" class="fang-icon-btn fang-history-edit" title="${this._escapeHtml(this._localize("FANG.ContextMenu.Edit", "Edit"))}"><i class="fas fa-pen-to-square"></i></button>` : ""}
                                     ${canDelete ? `<button type="button" class="fang-icon-btn danger fang-history-delete" title="${this._escapeHtml(this._localize("FANG.UI.Delete", "Delete"))}"><i class="fas fa-trash"></i></button>` : ""}
                                 </div>
@@ -3144,12 +3151,13 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                 if (entry) this._openAddHistoryEntryDialog({ node, refresh, entry });
             });
         });
-        panel.querySelectorAll(".fang-history-reveal").forEach(button => {
+        panel.querySelectorAll(".fang-history-conceal-toggle").forEach(button => {
             button.addEventListener("click", async (event) => {
                 const entryId = event.currentTarget.closest(".fang-history-entry")?.dataset?.entryId;
                 if (!entryId) return;
+                const concealed = event.currentTarget.dataset.concealed !== "1";
                 event.currentTarget.disabled = true;
-                await this._updateHistoryEntry(entryId, { concealed: false });
+                await this._updateHistoryEntry(entryId, { concealed });
                 if (game.user?.isGM) refresh();
             });
         });

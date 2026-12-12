@@ -437,6 +437,7 @@
             "ConcealLabel": "Keep it concealed for now",
             "ConcealHint": "Already in the chronicle, but only its author and the GM see it until it is revealed.",
             "Reveal": "Reveal",
+            "Conceal": "Conceal",
             "DeleteConfirmBody": "“{title}” will be removed from the chronicle for good.",
             "RecapOpen": "Open recap",
             "RecapCreate": "Write recap",

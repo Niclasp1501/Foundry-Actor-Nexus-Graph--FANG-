@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+- **Conceal an entry right from the chronicle.** Every entry of your own now has an eye button in the list that conceals it or reveals it again, whatever its category. A player could only find the switch in the form and took it for something only recaps had.
+
 ## [14.2612.4] - 2026-12-12
 
 ### Fixed

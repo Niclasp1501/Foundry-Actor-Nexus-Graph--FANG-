@@ -437,6 +437,7 @@
             "ConcealLabel": "Vorerst verdeckt halten",
             "ConcealHint": "Steht schon in der Chronik, sehen können ihn aber nur der Verfasser und die Spielleitung, bis er aufgedeckt wird.",
             "Reveal": "Aufdecken",
+            "Conceal": "Verdecken",
             "DeleteConfirmBody": "„{title}“ wird endgültig aus der Chronik entfernt.",
             "RecapOpen": "Rückblick öffnen",
             "RecapCreate": "Rückblick schreiben",
