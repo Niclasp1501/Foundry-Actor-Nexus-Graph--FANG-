@@ -2180,7 +2180,9 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                     authorName: game.user.name
                 }
             });
-            ui.notifications.info(this._localize("FANG.History.PlayerSubmitted", "Event submitted."));
+            // Nur Verdecken oder Aufdecken ist keine Einreichung; das Auge zeigt das Ergebnis selbst.
+            const onlyConcealment = patch.title === undefined && patch.playerText === undefined;
+            if (!onlyConcealment) ui.notifications.info(this._localize("FANG.History.PlayerSubmitted", "Event submitted."));
             return true;
         }
         const store = this._getHistoryStore();
