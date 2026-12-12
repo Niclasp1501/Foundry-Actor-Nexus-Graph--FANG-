@@ -5721,7 +5721,10 @@ body.fang-theme-cyberpunk .background-config-container .premium-notice p {
 .fang-app-container .fang-personal-actions { display: flex; gap: 8px; margin-top: 8px; }
 .fang-app-container .fang-personal-edit { min-height: 36px; }
 .fang-app-container .fang-personal-others { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-.fang-personal-editor-dialog prose-mirror { display: block; min-height: 280px; }
+/* Kein display: block. Foundry baut den Editor als Flexbox, die Schreibfläche liegt absolut
+   darin und bekommt ihre Höhe nur aus dem Flex-Container; als Block war sie 0 Pixel hoch und
+   ließ sich nicht anklicken (Albrion, 12.12.2026). */
+.fang-personal-editor-dialog prose-mirror { min-height: 280px; }
 .fang-personal-editor-dialog .window-content { overflow-y: auto; }
 
 /* Das Konto klein hinter dem Namen der Figur */

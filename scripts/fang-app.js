@@ -11345,14 +11345,17 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
                     callback: (event, button) => {
                         const form = button.form ?? button.closest("form");
                         const editor = form?.querySelector("prose-mirror");
-                        return typeof editor?.value === "string" ? editor.value : null;
+                        // Als Objekt, nicht als Text: DialogV2 gibt bei einem Knopf ohne
+                        // Rückgabe dessen action zurück, also "cancel". Als Text geprüft wurde
+                        // daraus am 12.12.2026 eine Notiz mit dem Inhalt "cancel".
+                        return typeof editor?.value === "string" ? { html: editor.value } : null;
                     } },
                 { action: "cancel", label: this._localize("FANG.Dialogs.BtnCancel", "Cancel") }
             ],
             rejectClose: false
         });
-        if (typeof result !== "string") return false;
-        await this._savePersonalNote(node.id, result, game.user, kind);
+        if (typeof result?.html !== "string") return false;
+        await this._savePersonalNote(node.id, result.html, game.user, kind);
         if (overlay && !overlay.classList.contains("hidden")) await this._renderPersonalNotes(overlay, node, kind);
         return true;
     }
