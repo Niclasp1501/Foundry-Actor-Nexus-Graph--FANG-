@@ -9003,7 +9003,12 @@ export class FangApplication extends HandlebarsApplicationMixin(ApplicationV2) {
         // Start a pure visual render loop that triggers ticked() 60fps unconditionally
         if (this._animationFrameId) cancelAnimationFrame(this._animationFrameId);
         const renderLoop = () => {
-            if (this.context && cosmicWindEnabled) {
+            // Solange in einem Editor geschrieben wird (Notiz, Chronik, Beschreibung), steht
+            // der Wind still. Sonst zeichnet FANG unter dem Dialog jedes Bild den ganzen
+            // Graphen neu, und auf einem schwächeren Gerät ruckelt dadurch jeder Tastendruck
+            // (Albrion, 12.12.2026). Das Suchfeld ist kein contenteditable und bleibt unberührt.
+            const typing = document.activeElement?.isContentEditable === true;
+            if (this.context && cosmicWindEnabled && !typing) {
                 // Force an update when D3 is asleep (alpha below threshold)
                 if (this.simulation && this.simulation.alpha() < 0.05) {
                     this.ticked();
